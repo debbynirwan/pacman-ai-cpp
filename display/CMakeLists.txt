@@ -1,6 +1,4 @@
-set(CMAKE_CXX_CLANG_TIDY clang-tidy;
-    -checks=-*,clang-diagnostic-*,clang-analyzer-*,cppcoreguidelines-*,;
-    -warnings-as-errors=*;)
+set(CMAKE_CXX_CLANG_TIDY ${PACMAN_CLANG_TIDY})
 
 add_library(display)
 

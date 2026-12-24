@@ -12,9 +12,8 @@ public:
     {
         YAML::Node configs = YAML::LoadFile(cfg);
         m_scaredTick = static_cast<std::size_t>(configs["configs"]["scared_tick"].as<int>());
-        m_foodEatingScore
-            = static_cast<std::size_t>(configs["configs"]["food_eating_score"].as<int>());
-        m_movementCost = static_cast<std::size_t>(configs["configs"]["movement_cost"].as<int>());
+        m_foodEatingScore = configs["configs"]["food_eating_score"].as<int>();
+        m_movementCost = configs["configs"]["movement_cost"].as<int>();
     }
 
     virtual ~AgentRules() { }
@@ -23,8 +22,8 @@ public:
 
 protected:
     std::size_t m_scaredTick;
-    std::size_t m_foodEatingScore;
-    std::size_t m_movementCost;
+    int m_foodEatingScore;
+    int m_movementCost;
 
     void ResetGhostPos(const std::size_t id, WorldState& worldState);
 };

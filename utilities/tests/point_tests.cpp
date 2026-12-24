@@ -1,5 +1,6 @@
 #include "point.h"
 #include <gtest/gtest.h>
+#include <map>
 
 TEST(PointTest, EqualityTest)
 {
@@ -27,6 +28,37 @@ TEST(PointTest, SubtractionTest)
     Point p3(-1, 0);
 
     EXPECT_EQ((p1 - p2), p3);
+}
+
+TEST(PointTest, OrderingIsConsistent)
+{
+    Point p1(1, 5);
+    Point p2(2, 3);
+    Point p3(1, 6);
+
+    EXPECT_TRUE(p1 < p2);
+    EXPECT_FALSE(p2 < p1);
+    EXPECT_TRUE(p1 < p3);
+    EXPECT_FALSE(p3 < p1);
+    EXPECT_FALSE(p1 < p1);
+}
+
+TEST(PointTest, UsableAsMapKey)
+{
+    std::map<Point, int> values;
+    for (int y = 0; y < 10; y++) {
+        for (int x = 0; x < 10; x++)
+            values[Point(x, y)] = y * 10 + x;
+    }
+
+    ASSERT_EQ(values.size(), 100);
+    for (int y = 0; y < 10; y++) {
+        for (int x = 0; x < 10; x++) {
+            auto itr = values.find(Point(x, y));
+            ASSERT_TRUE(itr != values.end());
+            EXPECT_EQ(itr->second, y * 10 + x);
+        }
+    }
 }
 
 int main(int argc, char** argv)

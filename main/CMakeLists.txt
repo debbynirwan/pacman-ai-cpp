@@ -16,6 +16,7 @@ target_link_libraries(pacman
             game
             layout
             agent
+            spdlog::spdlog
             Qt5::Widgets
             Qt5::Core)
 

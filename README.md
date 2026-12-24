@@ -15,7 +15,7 @@ This project is inspired by [The Pac-Man Projects](http://ai.berkeley.edu/projec
 To build the project you need to install the following dependencies:
 * Compiler that supports C++17
 * CMake
-* clang-tidy (for linter)
+* clang-tidy (optional, for linter)
 * Qt5 (for display)
 * GTest (for building unit tests)
 * spdlog (for logging)
@@ -47,6 +47,8 @@ To build the application, from the root directory, execute:
      mkdir build && cd build
      cmake ..
      make
+
+To also run clang-tidy and treat its warnings as errors, execute ```cmake -DENABLE_CLANG_TIDY=ON ..``` instead.
 
 # Examples
 This framework comes with Random Movement Pac-man see [random_pacman_impl.cpp](agent/random_pacman_impl.cpp). It simply checks the state of the world, get possible actions (not blocked by walls) and randomly chooses one.
