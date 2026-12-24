@@ -15,9 +15,21 @@
  */
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
-#include "random_pacman_impl.h"
+#include "agent_impl.h"
 
-std::unique_ptr<AgentImpl> MakePacman(std::string name);
+using PacmanMaker = std::function<std::unique_ptr<AgentImpl>()>;
+
+// Adds your own Pac-man, so that it can be chosen by name on the command line. Names are not case
+// sensitive. Throws std::invalid_argument if the name is empty or already used.
+void RegisterPacman(const std::string& name, const PacmanMaker& maker);
+
+// The names of all Pac-men that can be made, including the built-in ones.
+std::vector<std::string> PacmanNames();
+
+// Returns nullptr if there is no Pac-man with this name.
+std::unique_ptr<AgentImpl> MakePacman(const std::string& name);

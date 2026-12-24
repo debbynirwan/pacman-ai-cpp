@@ -17,6 +17,5 @@ target_link_libraries(sim_manager
             layout
             agent
             spdlog::spdlog
-            Qt5::Widgets
-            Qt5::Core
-            yaml-cpp)
+            Qt${QT_VERSION_MAJOR}::Widgets
+            ${YAML_CPP_LIBRARY})

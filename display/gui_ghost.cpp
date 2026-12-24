@@ -42,6 +42,7 @@ Ghost::Ghost(const Point& pos, const GhostType type, const int scale)
     : Agent(pos, scale)
     , m_normalAnimations()
     , m_lostAnimations()
+    , m_dir(Direction::SOUTH)
 {
     QString ghostType;
 
@@ -74,15 +75,14 @@ Ghost::Ghost(const Point& pos, const GhostType type, const int scale)
 
 void Ghost::Tick(const Point& pos, const Action& action, const bool scared)
 {
-    if (std::holds_alternative<Stop>(action))
-        return;
-
-    Direction dir = std::get<Direction>(action);
+    // Even a ghost that does not move can be eaten, or change its appearance.
+    if (std::holds_alternative<Direction>(action))
+        m_dir = std::get<Direction>(action);
 
     m_currentPos.x = pos.x * m_scale;
     m_currentPos.y = pos.y * m_scale;
 
-    switch (dir) {
+    switch (m_dir) {
     case Direction::SOUTH:
         if (scared)
             setPixmap(m_lostAnimations[0]);   // NOLINT

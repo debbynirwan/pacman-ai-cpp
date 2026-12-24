@@ -28,7 +28,7 @@ namespace display {
 GuiDisplay::GuiDisplay(const DisplayType type, const Layout& layout)
     : DisplayInterface(type)
     , m_view()
-    , m_scene(new QGraphicsScene())
+    , m_scene(new QGraphicsScene(&m_view))
     , m_pacman(nullptr)
     , m_ghosts()
     , m_food()
@@ -53,8 +53,8 @@ GuiDisplay::GuiDisplay(const DisplayType type, const Layout& layout)
     m_view.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_view.setBackgroundBrush(Qt::black);
 
-    for (int x = 0; x < layout.Width(); x++) {
-        for (int y = 0; y < layout.Height(); y++) {
+    for (int x = 0; x < static_cast<int>(layout.Width()); x++) {
+        for (int y = 0; y < static_cast<int>(layout.Height()); y++) {
             if (layout.Walls().Get(x, y)) {
                 QGraphicsRectItem* wall = new QGraphicsRectItem();   // NOLINT
                 wall->setRect(x * SCALE, y * SCALE, SCALE, SCALE);
@@ -134,7 +134,7 @@ void GuiDisplay::Tick(const WorldState& worldState, const std::map<std::size_t, 
 
     for (auto itr = m_food.begin(); itr != m_food.end();) {
         if (!worldState.food.Get(itr->first.x, itr->first.y)) {
-            m_scene->removeItem(itr->second);
+            delete itr->second;   // NOLINT, this also removes it from the scene
             itr = m_food.erase(itr);
         } else {
             ++itr;
@@ -146,16 +146,16 @@ void GuiDisplay::Tick(const WorldState& worldState, const std::map<std::size_t, 
             = std::find(worldState.capsules.begin(), worldState.capsules.end(), itr->first);
 
         if (capsule_itr == worldState.capsules.end()) {
-            m_scene->removeItem(itr->second);
+            delete itr->second;   // NOLINT, this also removes it from the scene
             itr = m_capsules.erase(itr);
         } else {
             ++itr;
         }
     }
 
-    if (worldState.gameState.lost.has_value() && worldState.gameState.lost.value()) {
+    if (worldState.gameState.Lost()) {
         m_status->setPlainText("Status: Lost");
-    } else if (worldState.gameState.won.has_value() && worldState.gameState.won.value()) {
+    } else if (worldState.gameState.Won()) {
         m_status->setPlainText("Status: Won");
     }
 }

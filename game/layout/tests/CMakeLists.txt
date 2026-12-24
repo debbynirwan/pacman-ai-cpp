@@ -2,7 +2,7 @@ add_executable(layout_tests
     layout_tests.cpp)
 
 target_link_libraries(layout_tests 
-    PRIVATE gtest
+    PRIVATE GTest::GTest
             layout
             utilities
             Threads::Threads)

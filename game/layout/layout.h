@@ -18,40 +18,30 @@
 #include "agent.h"
 #include "grid.h"
 #include "point.h"
-#include <cstdint>
+#include <memory>
 #include <ostream>
 #include <string>
 #include <vector>
 
+// The map as it is at the start of a game. It never changes, so that copies share their data and
+// are cheap.
 class Layout {
 public:
+    // Throws std::filesystem::filesystem_error if the file cannot be read, and
+    // std::invalid_argument if it is not a valid layout.
     Layout(const std::string& layoutFile);
-
-    Layout(const Layout& otherLayout) = default;
-    Layout(Layout&& otherLayout) = default;
-    Layout& operator=(const Layout& otherLayout) = default;
-    Layout& operator=(Layout&& otherLayout) = default;
 
     std::size_t Width() const;
     std::size_t Height() const;
-    Grid<bool> Walls() const;
-    Grid<bool> Food() const;
-    std::vector<Point> Capsules() const;
-    std::vector<Agent> Agents() const;
+    const Grid<bool>& Walls() const;
+    const Grid<bool>& Food() const;
+    const std::vector<Point>& Capsules() const;
+    const std::vector<Agent>& Agents() const;
 
 private:
-    friend std::ostream& operator<<(std::ostream& os, const Layout& layout);
+    struct Data;
 
-    void ParseLayout(const std::string& layoutFile);
-    void ProcessChar(const char ch, const int x, const int y, std::size_t& agent_id);
-
-    std::size_t m_width;
-    std::size_t m_height;
-    Grid<bool> m_walls;
-    Grid<bool> m_food;
-    std::vector<Point> m_capsules;
-    std::vector<Agent> m_agents;
-    std::string m_layoutFile;
+    std::shared_ptr<const Data> m_data;
 };
 
 std::ostream& operator<<(std::ostream& os, const Layout& layout);

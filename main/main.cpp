@@ -14,6 +14,10 @@
  * limitations under the License.
  */
 
+#include <cstdlib>
+#include <exception>
+#include <iostream>
+#include <stdexcept>
 #include <string>
 
 #include "options.h"
@@ -23,11 +27,23 @@
 #include <QApplication>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
+#include <QDir>
+#include <QFileInfo>
 
 void ConfigureLogging()
 {
     // Use the default logger (stdout, multi-threaded, colored)
     spdlog::set_level(spdlog::level::debug);
+}
+
+// Looks in the current directory first, and then next to the directory of the application.
+QString DefaultConfigFile()
+{
+    const QString fileName = "configs/configs.yaml";
+    if (QFileInfo::exists(fileName))
+        return fileName;
+
+    return QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../" + fileName);
 }
 
 Options GetOptions(QApplication& app)
@@ -54,6 +70,13 @@ Options GetOptions(QApplication& app)
         QCoreApplication::translate("main", "pacman name"));
     parser.addOption(pacmanNameOption);
 
+    QCommandLineOption configFileOption(
+        QStringList() << "c"
+                      << "config",
+        QCoreApplication::translate("main", "Load config file <path to config>."),
+        QCoreApplication::translate("main", "path to config"), DefaultConfigFile());
+    parser.addOption(configFileOption);
+
     QCommandLineOption autoExitOption(
         QStringList() << "a"
                       << "auto-exit",
@@ -62,28 +85,39 @@ Options GetOptions(QApplication& app)
 
     parser.process(app);
 
+    if (!parser.isSet(layoutFileOption) || !parser.isSet(pacmanNameOption))
+        throw std::invalid_argument("a layout file (-l) and a pacman name (-p) are required, "
+                                    "see --help");
+
     Options options;
     options.pacmanName = parser.value(pacmanNameOption).toStdString();
     options.layoutFileName = parser.value(layoutFileOption).toStdString();
+    options.configFileName = parser.value(configFileOption).toStdString();
     options.autoExit = parser.isSet(autoExitOption);
 
     return options;
 }
 
 int main(int argc, char** argv)
-{
+try {
     QApplication app(argc, argv);
+
+    // Call RegisterPacman() here to add your own Pac-man.
 
     ConfigureLogging();
     auto options = GetOptions(app);
 
     spdlog::info("Starting pacman-ai-cpp. Pacman Agent is {}", options.pacmanName);
 
-    SimulationManager sim(options.layoutFileName, options.pacmanName, options.autoExit);
+    SimulationManager sim(options.layoutFileName, options.pacmanName, options.configFileName,
+                          options.autoExit);
     sim.Start();
     auto ret = app.exec();
 
     spdlog::info("Exiting pacman-ai-cpp");
 
     return ret;
+} catch (const std::exception& e) {
+    std::cerr << "Error: " << e.what() << std::endl;
+    return EXIT_FAILURE;
 }

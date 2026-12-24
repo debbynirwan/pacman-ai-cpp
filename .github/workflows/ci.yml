@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            qt: qtbase5-dev
+            clang_tidy: "OFF"
+          - os: ubuntu-24.04
+            qt: qt6-base-dev
+            clang_tidy: "ON"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-tidy libgtest-dev libspdlog-dev libyaml-cpp-dev ${{ matrix.qt }}
+      - name: Build
+        run: |
+          cmake -S . -B build -DENABLE_CLANG_TIDY=${{ matrix.clang_tidy }}
+          cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Play a game
+        working-directory: build
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p nearest_food -a

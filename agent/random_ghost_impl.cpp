@@ -26,7 +26,7 @@ std::variant<Direction, Stop> RandomGhostImpl::GetAction(const WorldState& world
                                                          const std::size_t id)
 {
     auto current_position = worldState.ghosts.at(id).point;
-    auto walls = worldState.layout.Walls();
+    const auto& walls = worldState.layout.Walls();
 
     auto valid_actions = get_possible_actions(current_position, walls);
 

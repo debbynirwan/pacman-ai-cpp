@@ -1,3 +1,18 @@
+/*
+ * Copyright 2023 Debby Nirwan
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 #include "agent_rules.h"
 #include <algorithm>
 #include <gtest/gtest.h>
@@ -156,6 +171,46 @@ TEST_F(AgentRulesTest, GhostPosReset)
     ghostRules.Tick(1, Direction::WEST, state);
 
     EXPECT_EQ(state.ghosts[1].point, ghost_init_pos);
+}
+
+TEST_F(AgentRulesTest, EatenGhostIsNoLongerScared)
+{
+    auto state = worldState;
+    auto ghost_init_pos = state.ghosts[1].point;
+
+    state.ghosts[1].status = AgentStatus::SCARED;
+    state.ghosts[1].point = Point(15, 1);
+    pacmanRules.Tick(0, Direction::WEST, state);
+
+    EXPECT_FALSE(state.gameState.Lost());
+    EXPECT_EQ(state.ghosts[1].point, ghost_init_pos);
+    EXPECT_EQ(state.ghosts[1].status, AgentStatus::NORMAL);
+    EXPECT_EQ(state.gameState.score, 200 + 100 - 10);   // ghost, food, movement
+}
+
+TEST_F(AgentRulesTest, PacmanEatsAllScaredGhostsInOnePlace)
+{
+    auto state = worldState;
+    auto ghost_init_pos = state.ghosts[1].point;
+
+    state.ghosts[1].status = AgentStatus::SCARED;
+    state.ghosts[1].point = Point(15, 1);
+    state.ghosts[2] = Agent { 2, AgentType::GHOST, AgentStatus::SCARED, Point(15, 1) };
+    pacmanRules.Tick(0, Direction::WEST, state);
+
+    EXPECT_EQ(state.ghosts[1].point, ghost_init_pos);
+    EXPECT_EQ(state.ghosts[1].status, AgentStatus::NORMAL);
+    EXPECT_EQ(state.ghosts[2].status, AgentStatus::NORMAL);
+    EXPECT_EQ(state.gameState.score, 2 * 200 + 100 - 10);
+}
+
+TEST_F(AgentRulesTest, FoodEatenIfLostIsExplicitlyFalse)
+{
+    auto state = worldState;
+    state.gameState.lost = false;
+    pacmanRules.Tick(0, Direction::WEST, state);
+
+    EXPECT_FALSE(state.food.Get(15, 1));
 }
 
 int main(int argc, char** argv)

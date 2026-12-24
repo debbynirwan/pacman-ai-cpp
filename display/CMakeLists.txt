@@ -17,6 +17,4 @@ target_link_libraries(display
     PRIVATE layout
             utilities
             game
-            Qt5::Widgets
-            Qt5::Gui
-            Qt5::Core)
+            Qt${QT_VERSION_MAJOR}::Widgets)

@@ -1,3 +1,18 @@
+/*
+ * Copyright 2023 Debby Nirwan
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 #include "game_rules.h"
 #include <gtest/gtest.h>
 #include <stdexcept>
@@ -80,6 +95,57 @@ TEST_F(GameRulesTest, IncrementScore)
     auto state_after = gameRules.GetCurrentWorldState();
 
     EXPECT_TRUE(state_after.gameState.score > 0);
+}
+
+TEST_F(GameRulesTest, CannotWinAndLose)
+{
+    auto state = gameRules.GetCurrentWorldState();
+    state.ghosts.at(1).point = Point(14, 1);
+
+    // Pac-man eats the last food at (15, 1), and then the ghost catches Pac-man there.
+    state = NextState(state, { { 0, Direction::WEST }, { 1, Direction::EAST } });
+
+    EXPECT_TRUE(state.gameState.Lost());
+    EXPECT_FALSE(state.gameState.Won());
+}
+
+TEST_F(GameRulesTest, GhostsAreNormalAfterScaredTimerHasExpired)
+{
+    auto state = gameRules.GetCurrentWorldState();
+    state.config.scaredTick = 1;
+    state = NextState(state, { { 0, Direction::SOUTH } });
+    state = NextState(state, { { 0, Direction::SOUTH } });
+    EXPECT_EQ(state.ghosts.at(1).status, AgentStatus::SCARED);
+
+    state = NextState(state, {});
+    EXPECT_EQ(state.scaredTimer, 0);
+    EXPECT_EQ(state.ghosts.at(1).status, AgentStatus::NORMAL);
+}
+
+TEST_F(GameRulesTest, NextStateDoesNotChangeTheGame)
+{
+    const auto before = gameRules.GetCurrentWorldState();
+    const auto next = NextState(before, { { 0, Direction::WEST } });
+
+    EXPECT_TRUE(next.gameState.Won());
+    EXPECT_EQ(next.pacman.point, Point(15, 1));
+    EXPECT_FALSE(before.gameState.Over());
+    EXPECT_EQ(before.pacman.point, Point(16, 1));
+    EXPECT_EQ(gameRules.GetCurrentWorldState().pacman.point, Point(16, 1));
+
+    // It predicts what the game does.
+    const auto& actual = gameRules.Tick({ { 0, Direction::WEST } });
+    EXPECT_EQ(actual.pacman.point, next.pacman.point);
+    EXPECT_EQ(actual.gameState.score, next.gameState.score);
+}
+
+TEST_F(GameRulesTest, NothingChangesAfterTheGameIsOver)
+{
+    const auto won = NextState(gameRules.GetCurrentWorldState(), { { 0, Direction::WEST } });
+    const auto after = NextState(won, { { 0, Direction::WEST } });
+
+    EXPECT_EQ(after.pacman.point, won.pacman.point);
+    EXPECT_EQ(after.gameState.score, won.gameState.score);
 }
 
 int main(int argc, char** argv)

@@ -14,110 +14,129 @@
  * limitations under the License.
  */
 #include <algorithm>
+#include <cerrno>
 #include <filesystem>
 #include <fstream>
-#include <iostream>
+#include <stdexcept>
+#include <system_error>
 
 #include "layout.h"
 
-Layout::Layout(const std::string& layoutFile)
-    : m_width(0)
-    , m_height(0)
-    , m_walls(0, 0, false)
-    , m_food(0, 0, false)
-    , m_capsules()
-    , m_agents()
-    , m_layoutFile(layoutFile)
-{
-    std::filesystem::path filePath(m_layoutFile);
-    if (!std::filesystem::exists(filePath)) {
-        throw std::filesystem::filesystem_error("invalid layout file: " + m_layoutFile,
-                                                std::error_code());
+struct Layout::Data {
+    Data(const std::size_t width, const std::size_t height)
+        : width(width)
+        , height(height)
+        , walls(width, height, false)
+        , food(width, height, false)
+    {
     }
 
-    ParseLayout(m_layoutFile);
-}
+    std::size_t width;
+    std::size_t height;
+    Grid<bool> walls;
+    Grid<bool> food;
+    std::vector<Point> capsules;
+    std::vector<Agent> agents;
+};
 
-void Layout::ParseLayout(const std::string& layoutFile)
+namespace {
+
+std::vector<std::string> ReadLines(const std::string& layoutFile)
 {
-    std::ifstream inputFile(m_layoutFile, std::ios::in);
+    std::ifstream inputFile(layoutFile);
+    if (!inputFile || std::filesystem::is_directory(layoutFile)) {
+        throw std::filesystem::filesystem_error(
+            "cannot read layout file", layoutFile,
+            std::make_error_code(std::filesystem::exists(layoutFile)
+                                     ? std::errc::permission_denied
+                                     : std::errc::no_such_file_or_directory));
+    }
+
     std::vector<std::string> lines;
     std::string line;
-
-    while (std::getline(inputFile, line))
+    while (std::getline(inputFile, line)) {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
         lines.push_back(line);
+    }
 
-    m_height = lines.size();
-    m_width = lines[0].size();
-    m_walls = Grid<bool>(m_width, m_height, false);
-    m_food = Grid<bool>(m_width, m_height, false);
+    while (!lines.empty() && lines.back().empty())
+        lines.pop_back();
 
-    std::size_t agent_id = 1;
-    for (int x = 0; x < m_width; x++) {
-        for (int y = 0; y < m_height; y++) {
-            // process characters vertically
-            ProcessChar(lines[y][x], x, y, agent_id);
+    return lines;
+}
+
+[[noreturn]] void ThrowInvalid(const std::string& layoutFile, const std::string& reason)
+{
+    throw std::invalid_argument("invalid layout file " + layoutFile + ": " + reason);
+}
+
+}
+
+Layout::Layout(const std::string& layoutFile)
+{
+    const auto lines = ReadLines(layoutFile);
+    if (lines.empty())
+        ThrowInvalid(layoutFile, "it is empty");
+
+    const auto width = lines.front().size();
+    const auto height = lines.size();
+    for (const auto& line : lines) {
+        if (line.size() != width)
+            ThrowInvalid(layoutFile, "all rows must have the same length");
+    }
+
+    auto data = std::make_shared<Data>(width, height);
+    std::size_t ghost_id = 1;
+    std::size_t pacman_count = 0;
+
+    // process characters vertically
+    for (std::size_t x = 0; x < width; x++) {
+        for (std::size_t y = 0; y < height; y++) {
+            const char ch = lines.at(y).at(x);
+            const Point point { static_cast<int>(x), static_cast<int>(y) };
+            const bool border = x == 0 || y == 0 || x == width - 1 || y == height - 1;
+
+            if (border && ch != '%')
+                ThrowInvalid(layoutFile, "it must be surrounded by walls (%)");
+
+            if (ch == '%') {
+                data->walls.Set(x, y, true);
+            } else if (ch == '.') {
+                data->food.Set(x, y, true);
+            } else if (ch == 'o') {
+                data->capsules.push_back(point);
+            } else if (ch == 'P') {
+                data->agents.push_back({ 0, AgentType::PACMAN, AgentStatus::NORMAL, point });
+                pacman_count++;
+            } else if (ch == 'G' || (ch >= '1' && ch <= '9')) {
+                data->agents.push_back({ ghost_id, AgentType::GHOST, AgentStatus::NORMAL, point });
+                ghost_id++;
+            }
         }
     }
+
+    if (pacman_count != 1)
+        ThrowInvalid(layoutFile, "it must have exactly one Pac-man (P)");
+
+    m_data = std::move(data);
 }
 
-void Layout::ProcessChar(const char ch, const int x, const int y, std::size_t& agent_id)
-{
-    switch (ch) {
-    case '%':
-        m_walls.Set(x, y, true);
-        break;
-    case '.':
-        m_food.Set(x, y, true);
-        break;
-    case 'o':
-        m_capsules.push_back({ x, y });
-        break;
-    case 'P':
-        m_agents.push_back({
-            0, AgentType::PACMAN, AgentStatus::NORMAL, {x, y}
-        });
-        break;
-    case 'G':
-        m_agents.push_back({
-            agent_id, AgentType::GHOST, AgentStatus::NORMAL, {x, y}
-        });
-        agent_id++;
-        break;
-    case '1':
-    case '2':
-    case '3':
-    case '4':
-    case '5':
-    case '6':
-    case '7':
-    case '8':
-    case '9':
-        m_agents.push_back({
-            agent_id, AgentType::GHOST, AgentStatus::NORMAL, {x, y}
-        });
-        agent_id++;
-        break;
-    default:
-        break;
-    }
-}
+std::size_t Layout::Width() const { return m_data->width; }
 
-std::size_t Layout::Width() const { return m_width; }
+std::size_t Layout::Height() const { return m_data->height; }
 
-std::size_t Layout::Height() const { return m_height; }
+const Grid<bool>& Layout::Walls() const { return m_data->walls; }
 
-Grid<bool> Layout::Walls() const { return m_walls; }
+const Grid<bool>& Layout::Food() const { return m_data->food; }
 
-Grid<bool> Layout::Food() const { return m_food; }
+const std::vector<Point>& Layout::Capsules() const { return m_data->capsules; }
 
-std::vector<Point> Layout::Capsules() const { return m_capsules; }
-
-std::vector<Agent> Layout::Agents() const { return m_agents; }
+const std::vector<Agent>& Layout::Agents() const { return m_data->agents; }
 
 std::ostream& operator<<(std::ostream& os, const Layout& layout)
 {
-    os << "width: " << layout.m_width << ";"
-       << "height: " << layout.m_height;
+    os << "width: " << layout.Width() << ";"
+       << "height: " << layout.Height();
     return os;
 }

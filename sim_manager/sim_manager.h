@@ -27,7 +27,7 @@ class SimulationManager : public QObject {
     Q_OBJECT
 public:
     SimulationManager(const std::string& layoutFile, const std::string& pacmanName,
-                      const bool autoExit);
+                      const std::string& configFile, const bool autoExit);
     void Start();
     void Stop();
 
@@ -42,7 +42,8 @@ private:
     WorldState m_newWorldState;
     std::map<std::size_t, Action> m_agentActions;
     bool m_autoExit;
-    unsigned int m_tickPeriod;
+    int m_tickPeriod;
+    bool m_onlyDisplay;
     static constexpr int DISPLAY_TICK_MULTIPLIER = 2;
 
     bool Won() const;

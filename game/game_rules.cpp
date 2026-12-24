@@ -1,53 +1,77 @@
+/*
+ * Copyright 2023 Debby Nirwan
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 #include "game_rules.h"
+#include "agent_rules.h"
 
-GameRules::GameRules(const std::string& layoutFile, const std::string& cfg)
-    : m_worldState(layoutFile)
-    , m_agentRules()
-    , m_scaredTimerOn(false)
+namespace {
+
+void UpdateScaredTimerAndStatus(WorldState& worldState)
 {
-    m_agentRules.insert({ AgentType::PACMAN, std::make_shared<PacmanRules>(cfg) });
-    m_agentRules.insert({ AgentType::GHOST, std::make_shared<GhostRules>(cfg) });
+    if (worldState.scaredTimer == 0)
+        return;
+
+    worldState.scaredTimer--;
+
+    if (worldState.scaredTimer == 0) {
+        for (auto& [id, ghost] : worldState.ghosts)
+            ghost.status = AgentStatus::NORMAL;
+    }
 }
 
-WorldState GameRules::Tick(const std::map<std::size_t, Action>& agentActions)
+void Advance(WorldState& worldState, const AgentActions& agentActions)
 {
-    UpdateScaredTimerAndStatus();
+    if (worldState.gameState.Over())
+        return;
+
+    UpdateScaredTimerAndStatus(worldState);
+
+    PacmanRules pacmanRules(worldState.config);
+    GhostRules ghostRules(worldState.config);
 
     for (const auto& [id, action] : agentActions) {
-        auto type = (id == 0) ? AgentType::PACMAN : AgentType::GHOST;
-        m_agentRules[type]->Tick(id, action, m_worldState);
+        if (id == 0)
+            pacmanRules.Tick(id, action, worldState);
+        else
+            ghostRules.Tick(id, action, worldState);
 
-        if (Lost())
+        if (worldState.gameState.Lost())
             break;
     }
 
-    MaybeWon();
+    worldState.gameState.won = !worldState.gameState.Lost() && worldState.food.AllInitialValues();
+}
+
+}
+
+WorldState NextState(const WorldState& worldState, const AgentActions& agentActions)
+{
+    WorldState nextState(worldState);
+    Advance(nextState, agentActions);
+
+    return nextState;
+}
+
+GameRules::GameRules(const std::string& layoutFile, const std::string& cfg)
+    : m_worldState(layoutFile, LoadGameConfig(cfg))
+{
+}
+
+const WorldState& GameRules::Tick(const AgentActions& agentActions)
+{
+    Advance(m_worldState, agentActions);
 
     return m_worldState;
-}
-
-Layout GameRules::GetLayout() const { return m_worldState.layout; }
-
-void GameRules::UpdateScaredTimerAndStatus()
-{
-    if (m_worldState.scaredTimer)
-        m_worldState.scaredTimer--;
-
-    if (!m_worldState.scaredTimer && m_scaredTimerOn) {
-        for (auto& ghost : m_worldState.ghosts) {
-            ghost.second.status = AgentStatus::NORMAL;
-        }
-    }
-    m_scaredTimerOn = (m_worldState.scaredTimer != 0);
-}
-
-void GameRules::MaybeWon() { m_worldState.gameState.won = m_worldState.food.AllInitialValues(); }
-
-bool GameRules::Lost()
-{
-    if (m_worldState.gameState.lost.has_value() && m_worldState.gameState.lost.value()) {
-        return true;
-    }
-
-    return false;
 }
