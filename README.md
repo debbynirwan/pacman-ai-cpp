@@ -21,6 +21,7 @@ To build the project you need to install the following dependencies:
 * GTest (for building unit tests)
 * spdlog (for logging)
 * yaml-cpp (for configs)
+* [tfd_cpp](https://github.com/debbynirwan/tfd_cpp) (for the `tfd` Pac-man). CMake downloads it if it is not installed, which requires git.
 
 ## Use docker container
 The easiest way for you is to use the docker container to build and run the pacman-ai-cpp application.
@@ -52,9 +53,22 @@ To run the unit tests, execute ```ctest``` in the same directory.
 To also run clang-tidy and treat its warnings as errors, execute ```cmake -DENABLE_CLANG_TIDY=ON ..``` instead.
 
 # Examples
-This framework comes with two Pac-men:
+This framework comes with three Pac-men:
 * `random`, see [random_pacman_impl.cpp](agent/random_pacman_impl.cpp). It simply checks the state of the world, get possible actions (not blocked by walls) and randomly chooses one.
 * `nearest_food`, see [nearest_food_pacman_impl.cpp](agent/nearest_food_pacman_impl.cpp). It searches for the nearest food and keeps away from ghosts.
+* `tfd`, see [tfd_pacman_impl.cpp](agent/tfd_pacman_impl.cpp). It plans its next moves with the hierarchical planner [tfd_cpp](https://github.com/debbynirwan/tfd_cpp).
+
+In simulated games on [medium_5_ghosts.lay](layout_files/medium_5_ghosts.lay), `tfd` won 86% and `nearest_food` 74% of 4,000 games. `random` won none of 2,000.
+
+## How the `tfd` Pac-man works
+The planner breaks a task down into smaller ones until only moves are left. It tries the ways to do a task in this order:
+
+| Task | Ways to do it |
+|---|---|
+| play | stop at the end of the plan; go to a capsule if a ghost is near, then play; go to the nearest food in one of the directions, then play; escape, then play |
+| go to | stop at the target; move one step closer, then go to the target |
+
+A move fails if it makes it too likely that a ghost catches Pac-man, and then the planner goes back and tries something else. To estimate this, Pac-man assumes that ghosts move randomly. Because nobody knows what they really do, Pac-man only does the first move and then makes a new plan. You can change how careful it is and how far it plans ahead with `TfdPacmanSettings` in [tfd_pacman_impl.h](agent/tfd_pacman_impl.h).
 
 To execute an example after building it, you can simply execute this in the build directory:
 

@@ -21,6 +21,17 @@ else()
     set(YAML_CPP_LIBRARY yaml-cpp)
 endif()
 
+# Uses tfd_cpp if it is installed and downloads it otherwise. To use your own copy without
+# installing it, set FETCHCONTENT_SOURCE_DIR_TFD_CPP to its directory.
+find_package(tfd_cpp 0.2 QUIET)
+if(NOT tfd_cpp_FOUND)
+    include(FetchContent)
+    FetchContent_Declare(tfd_cpp
+        GIT_REPOSITORY https://github.com/debbynirwan/tfd_cpp.git
+        GIT_TAG        59813e9d724822f19d3629c4e9398133f244c216)   # version 0.2.0
+    FetchContent_MakeAvailable(tfd_cpp)
+endif()
+
 # Off by default, because new clang-tidy versions add checks that would break the build.
 option(ENABLE_CLANG_TIDY "Run clang-tidy and treat its warnings as errors" OFF)
 if(ENABLE_CLANG_TIDY)

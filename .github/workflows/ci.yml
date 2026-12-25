@@ -33,8 +33,11 @@ jobs:
           cmake --build build --parallel
       - name: Test
         run: ctest --test-dir build --output-on-failure
-      - name: Play a game
+      - name: Play games
         working-directory: build
         env:
           QT_QPA_PLATFORM: offscreen
-        run: timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p nearest_food -a
+        run: |
+          for pacman in nearest_food tfd; do
+            timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p "$pacman" -a
+          done
