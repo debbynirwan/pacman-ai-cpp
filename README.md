@@ -1,3 +1,4 @@
+[![CI](https://github.com/debbynirwan/pacman-ai-cpp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/debbynirwan/pacman-ai-cpp/actions/workflows/ci.yml)
 # pacman-ai-cpp
 Pac-man AI Framework written in c++17.
 
@@ -8,15 +9,15 @@ More importantly, this framework can be used to learn AI Planning algorithms by 
 ![pacman-ai-cpp](main/resources/pacman_screenshot.png)
 
 ## Related project
-This project is inspired by [The Pac-Man Projects](http://ai.berkeley.edu/project_overview.html).
+This project is inspired by [The Pac-Man Projects](https://web.archive.org/web/2023/http://ai.berkeley.edu/project_overview.html) of UC Berkeley.
 
 # How to build and run the application
 ## Dependencies
 To build the project you need to install the following dependencies:
 * Compiler that supports C++17
-* CMake
-* clang-tidy (for linter)
-* Qt5 (for display)
+* CMake 3.16 or newer
+* clang-tidy (optional, for linter)
+* Qt6 or Qt5 (for display)
 * GTest (for building unit tests)
 * spdlog (for logging)
 * yaml-cpp (for configs)
@@ -32,11 +33,9 @@ To build the software, start your container at the root of the project by execut
 It supports both Linux and Mac OS.
 
 #### Using Docker container on Mac OS
-If you are using the docker container on Mac OS, you must install [xquartz](https://www.xquartz.org/) before executing ```./setup.sh```. It is required to run GUI applications on containers.
+If you are using the docker container on Mac OS, you must install [xquartz](https://www.xquartz.org/) before executing ```./setup.sh```. It is required to run GUI applications on containers. In the settings of XQuartz, under Security, turn on "Allow connections from network clients" and restart it.
 
-To run in a container shell, you can execute the following:
-
-    ./main/pacman -l ./layout_files/medium_5_ghosts.lay -p random
+In the container shell, you can then build and run the application as described below.
 
 If you modify config or layout files, you have to execute ```cmake ..``` to copy them to the build directory.
 
@@ -48,17 +47,51 @@ To build the application, from the root directory, execute:
      cmake ..
      make
 
-# Examples
-This framework comes with Random Movement Pac-man see [random_pacman_impl.cpp](agent/random_pacman_impl.cpp). It simply checks the state of the world, get possible actions (not blocked by walls) and randomly chooses one.
+To run the unit tests, execute ```ctest``` in the same directory.
 
-To execute the example after building it, you can simply execute:
+To also run clang-tidy and treat its warnings as errors, execute ```cmake -DENABLE_CLANG_TIDY=ON ..``` instead.
+
+# Examples
+This framework comes with two Pac-men:
+* `random`, see [random_pacman_impl.cpp](agent/random_pacman_impl.cpp). It simply checks the state of the world, get possible actions (not blocked by walls) and randomly chooses one.
+* `nearest_food`, see [nearest_food_pacman_impl.cpp](agent/nearest_food_pacman_impl.cpp). It searches for the nearest food and keeps away from ghosts.
+
+To execute an example after building it, you can simply execute this in the build directory:
 
     ./main/pacman -l ./layout_files/medium_5_ghosts.lay -p random
 
-random is your pac-man algorithm's name.
+random is your pac-man algorithm's name. Execute `./main/pacman --help` to see all options.
 
 ## Write your own Pac-man Implementation
-You can follow the examples to write your own pac-man implementation.
+1. Implement `GetAction` of [AgentImpl](agent/agent_impl.h). It receives the state of the world and returns what Pac-man does next.
+2. Add your source files to [agent/CMakeLists.txt](agent/CMakeLists.txt).
+3. Give it a name at the beginning of [main.cpp](main/main.cpp), so that you can choose it with `-p`:
+
+       RegisterPacman("my_pacman", [] { return std::make_unique<MyPacman>(true); });
+
+To look ahead, use `NextState` of [game_rules.h](game/game_rules.h). It tells you what the world looks like after some actions, without changing the running game:
+
+    // Pac-man has id 0. Agents without an action stay where they are.
+    WorldState next = NextState(worldState, { { 0, Direction::WEST }, { 1, Direction::EAST } });
+
+    if (next.gameState.Lost())
+        // better do something else
+
+You can call it again on the result to look further ahead.
+
+## Write your own layout
+A layout is a text file in which all rows have the same length. It must be surrounded by walls and have exactly one Pac-man:
+
+| Character | Meaning |
+|---|---|
+| `%` | wall |
+| `.` | food |
+| `o` | capsule, which makes ghosts scared |
+| `P` | Pac-man |
+| `G`, `1` to `9` | ghost |
+
+## Rules
+You can change the speed and the scores in [configs.yaml](configs/configs.yaml), or use another file with `-c`. A ghost that has been eaten goes back to where it started and is no longer scared.
 
 # Documentation
 If you're interested in understanding the details you can read the blog post [here](https://medium.com/better-programming/pac-man-ai-cpp-a-software-framework-c44b2e2d293).

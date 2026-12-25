@@ -1,6 +1,4 @@
-set(CMAKE_CXX_CLANG_TIDY clang-tidy;
-    -checks=-*,clang-diagnostic-*,clang-analyzer-*,cppcoreguidelines-*,;
-    -warnings-as-errors=*;)
+set(CMAKE_CXX_CLANG_TIDY ${PACMAN_CLANG_TIDY})
 
 add_library(sim_manager)
 
@@ -18,6 +16,6 @@ target_link_libraries(sim_manager
             game
             layout
             agent
-            Qt5::Widgets
-            Qt5::Core
-            yaml-cpp)
+            spdlog::spdlog
+            Qt${QT_VERSION_MAJOR}::Widgets
+            ${YAML_CPP_LIBRARY})

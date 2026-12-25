@@ -30,6 +30,7 @@ public:
 private:
     std::vector<QPixmap> m_normalAnimations;
     std::vector<QPixmap> m_lostAnimations;
+    Direction m_dir;
 };
 
 }

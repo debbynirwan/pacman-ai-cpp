@@ -25,15 +25,16 @@
 #include "sim_manager.h"
 
 SimulationManager::SimulationManager(const std::string& layoutFile, const std::string& pacmanName,
-                                     const bool autoExit)
+                                     const std::string& configFile, const bool autoExit)
     : m_agentImpls()
-    , m_gameRules(layoutFile, "configs/configs.yaml")
+    , m_gameRules(layoutFile, configFile)
     , m_tickTimer(nullptr)
     , m_display(display::MakeDisplay(display::DisplayType::GUI, m_gameRules.GetLayout()))
     , m_newWorldState(m_gameRules.GetCurrentWorldState())
     , m_agentActions()
     , m_autoExit(autoExit)
     , m_tickPeriod(0)
+    , m_onlyDisplay(false)
 {
     spdlog::debug("Game created with:\n"
                   "pacman: {}\n"
@@ -41,18 +42,24 @@ SimulationManager::SimulationManager(const std::string& layoutFile, const std::s
                   "auto-exit: {}\n",
                   pacmanName, layoutFile, autoExit);
 
-    auto initialWorldState = m_gameRules.GetCurrentWorldState();
+    const auto& initialWorldState = m_gameRules.GetCurrentWorldState();
 
-    YAML::Node configs = YAML::LoadFile("configs/configs.yaml");
-    m_tickPeriod = static_cast<unsigned int>(configs["configs"]["tick_period"].as<int>());
+    YAML::Node configs = YAML::LoadFile(configFile);
+    m_tickPeriod = configs["configs"]["tick_period"].as<int>();
+    if (m_tickPeriod < DISPLAY_TICK_MULTIPLIER)
+        throw std::invalid_argument("tick_period is too short in " + configFile);
 
     m_agentImpls.insert({ 0, MakePacman(pacmanName) });
     if (m_agentImpls[0] == nullptr) {
-        throw std::invalid_argument("Invalid Pacman name.");
+        std::string names;
+        for (const auto& name : PacmanNames())
+            names += " " + name;
+        throw std::invalid_argument("unknown pacman name \"" + pacmanName
+                                    + "\", choose one of:" + names);
     }
 
-    for (const auto& [id, agent] : initialWorldState.ghosts) {
-        m_agentImpls.insert({ id, std::make_shared<RandomGhostImpl>(false) });
+    for (const auto& ghost : initialWorldState.ghosts) {
+        m_agentImpls.insert({ ghost.first, std::make_shared<RandomGhostImpl>(false) });
     }
 
     m_tickTimer = new QTimer(this);   // NOLINT
@@ -64,7 +71,7 @@ SimulationManager::SimulationManager(const std::string& layoutFile, const std::s
 void SimulationManager::Start()
 {
     spdlog::debug("Game started with tick: {} ms", m_tickPeriod);
-    m_tickTimer->start(static_cast<int>(m_tickPeriod) / DISPLAY_TICK_MULTIPLIER);
+    m_tickTimer->start(m_tickPeriod / DISPLAY_TICK_MULTIPLIER);
 }
 
 void SimulationManager::Stop()
@@ -80,9 +87,7 @@ void SimulationManager::Stop()
 
 void SimulationManager::Tick()
 {
-    static bool only_display = false;
-
-    if (!only_display) {
+    if (!m_onlyDisplay) {
         UpdateActions();
         m_newWorldState = m_gameRules.Tick(m_agentActions);
     }
@@ -94,15 +99,15 @@ void SimulationManager::Tick()
         return;
     }
 
-    if (only_display)
+    if (m_onlyDisplay)
         m_agentActions.clear();
 
-    only_display = !only_display;
+    m_onlyDisplay = !m_onlyDisplay;
 }
 
 bool SimulationManager::Won() const
 {
-    if (m_newWorldState.gameState.won.has_value() && m_newWorldState.gameState.won.value()) {
+    if (m_newWorldState.gameState.Won()) {
         spdlog::info("Pac-man won");
         return true;
     }
@@ -112,7 +117,7 @@ bool SimulationManager::Won() const
 
 bool SimulationManager::Lost() const
 {
-    if (m_newWorldState.gameState.lost.has_value() && m_newWorldState.gameState.lost.value()) {
+    if (m_newWorldState.gameState.Lost()) {
         spdlog::info("Pac-man lost");
         return true;
     }

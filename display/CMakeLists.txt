@@ -1,6 +1,4 @@
-set(CMAKE_CXX_CLANG_TIDY clang-tidy;
-    -checks=-*,clang-diagnostic-*,clang-analyzer-*,cppcoreguidelines-*,;
-    -warnings-as-errors=*;)
+set(CMAKE_CXX_CLANG_TIDY ${PACMAN_CLANG_TIDY})
 
 add_library(display)
 
@@ -19,6 +17,4 @@ target_link_libraries(display
     PRIVATE layout
             utilities
             game
-            Qt5::Widgets
-            Qt5::Gui
-            Qt5::Core)
+            Qt${QT_VERSION_MAJOR}::Widgets)

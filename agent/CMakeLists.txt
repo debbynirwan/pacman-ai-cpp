@@ -1,13 +1,14 @@
-add_subdirectory(tests)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
 
-set(CMAKE_CXX_CLANG_TIDY clang-tidy;
-    -checks=-*,clang-diagnostic-*,clang-analyzer-*,cppcoreguidelines-*,;
-    -warnings-as-errors=*;)
+set(CMAKE_CXX_CLANG_TIDY ${PACMAN_CLANG_TIDY})
 
 add_library(agent)
 
 target_sources(agent
     PRIVATE agent_utils.cpp
+            nearest_food_pacman_impl.cpp
             pacman_factory.cpp
             random_ghost_impl.cpp
             random_pacman_impl.cpp

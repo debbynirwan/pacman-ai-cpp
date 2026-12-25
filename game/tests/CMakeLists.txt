@@ -6,14 +6,14 @@ add_executable(game_rules_tests
 
 
 target_link_libraries(agent_rules_tests 
-                PRIVATE gtest
+                PRIVATE GTest::GTest
                         layout
                         utilities
                         game
                         Threads::Threads)
 
 target_link_libraries(game_rules_tests 
-                PRIVATE gtest
+                PRIVATE GTest::GTest
                         layout
                         utilities
                         game

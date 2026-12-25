@@ -14,13 +14,11 @@
  * limitations under the License.
  */
 #include "point.h"
+#include <tuple>
 
 bool Point::operator<(const Point& rhs) const
 {
-    if (x < rhs.x || y < rhs.y)
-        return true;
-    else
-        return false;
+    return std::tie(x, y) < std::tie(rhs.x, rhs.y);
 }
 
 Point operator+(const Point& point1, const Point& point2)

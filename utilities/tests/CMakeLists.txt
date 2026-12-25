@@ -2,7 +2,7 @@ add_executable(grid_tests
                grid_tests.cpp)
 
 target_link_libraries(grid_tests PRIVATE
-                      gtest
+                      GTest::GTest
                       utilities
                       Threads::Threads)
 
@@ -13,7 +13,7 @@ add_executable(point_tests
                point_tests.cpp)
 
 target_link_libraries(point_tests PRIVATE
-                      gtest
+                      GTest::GTest
                       utilities
                       Threads::Threads)
 
@@ -24,7 +24,7 @@ add_executable(agent_tests
                agent_tests.cpp)
 
 target_link_libraries(agent_tests PRIVATE
-                gtest
+                GTest::GTest
                 utilities
                 Threads::Threads)
 

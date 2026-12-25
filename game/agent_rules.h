@@ -1,42 +1,57 @@
+/*
+ * Copyright 2023 Debby Nirwan
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 #pragma once
 
-#include "yaml-cpp/yaml.h"
 #include <string>
 
 #include "agent.h"
+#include "game_config.h"
 #include "game_state.h"
 
 class AgentRules {
 public:
-    AgentRules(const std::string& cfg)
+    AgentRules(const GameConfig& config)
+        : m_config(config)
     {
-        YAML::Node configs = YAML::LoadFile(cfg);
-        m_scaredTick = static_cast<std::size_t>(configs["configs"]["scared_tick"].as<int>());
-        m_foodEatingScore
-            = static_cast<std::size_t>(configs["configs"]["food_eating_score"].as<int>());
-        m_movementCost = static_cast<std::size_t>(configs["configs"]["movement_cost"].as<int>());
     }
 
-    virtual ~AgentRules() { }
+    AgentRules(const std::string& cfg)
+        : AgentRules(LoadGameConfig(cfg))
+    {
+    }
+
+    virtual ~AgentRules() = default;
 
     virtual void Tick(const std::size_t id, const Action& action, WorldState& worldState) = 0;
 
 protected:
-    std::size_t m_scaredTick;
-    std::size_t m_foodEatingScore;
-    std::size_t m_movementCost;
+    const GameConfig& Config() const { return m_config; }
 
-    void ResetGhostPos(const std::size_t id, WorldState& worldState);
+    // Pac-man and this ghost are in the same place: one of them eats the other.
+    void Meet(Agent& ghost, WorldState& worldState) const;
+
+private:
+    GameConfig m_config;
 };
 
 class PacmanRules : public AgentRules {
 public:
-    PacmanRules(const std::string& cfg)
-        : AgentRules(cfg)
-    {
-    }
+    using AgentRules::AgentRules;
 
-    virtual void Tick(const std::size_t id, const Action& action, WorldState& worldState) override;
+    void Tick(const std::size_t id, const Action& action, WorldState& worldState) override;
 
 private:
     bool MaybeEatFood(WorldState& worldState);
@@ -45,10 +60,7 @@ private:
 
 class GhostRules : public AgentRules {
 public:
-    GhostRules(const std::string& cfg)
-        : AgentRules(cfg)
-    {
-    }
+    using AgentRules::AgentRules;
 
-    virtual void Tick(const std::size_t id, const Action& action, WorldState& worldState) override;
+    void Tick(const std::size_t id, const Action& action, WorldState& worldState) override;
 };

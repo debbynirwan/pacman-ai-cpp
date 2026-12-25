@@ -17,7 +17,6 @@
 
 #include <cstdint>
 #include <iostream>
-#include <set>
 #include <stdexcept>
 #include <vector>
 
@@ -27,7 +26,7 @@ public:
         : m_width(width)
         , m_height(height)
         , m_data((m_width * m_height), initial_value)
-        , m_nonInitialValueCache()
+        , m_nonInitialValueCount(0)
         , m_initialValue(initial_value)
     {
     }
@@ -54,7 +53,7 @@ private:
     std::size_t m_width;
     std::size_t m_height;
     std::vector<T> m_data;
-    std::set<std::size_t> m_nonInitialValueCache;
+    std::size_t m_nonInitialValueCount;
     T m_initialValue;
 };
 
@@ -67,12 +66,13 @@ template <typename T> void Grid<T>::Set(const std::size_t x, const std::size_t y
     if (x >= m_width || y >= m_height)
         throw std::out_of_range("set");
     std::size_t index = y * m_width + x;
-    m_data[index] = val;
 
+    if (m_data[index] != m_initialValue)
+        m_nonInitialValueCount--;
     if (val != m_initialValue)
-        m_nonInitialValueCache.insert(index);
-    else
-        m_nonInitialValueCache.erase(index);
+        m_nonInitialValueCount++;
+
+    m_data[index] = val;
 }
 
 template <typename T> T Grid<T>::Get(const std::size_t x, const std::size_t y) const
@@ -85,5 +85,5 @@ template <typename T> T Grid<T>::Get(const std::size_t x, const std::size_t y) c
 
 template <typename T> bool Grid<T>::AllInitialValues() const
 {
-    return (m_nonInitialValueCache.empty());
+    return m_nonInitialValueCount == 0;
 }

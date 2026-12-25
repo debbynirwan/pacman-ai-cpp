@@ -36,7 +36,7 @@ Pacman::Pacman(const Point& pos, const int scale)
     setPixmap(m_normalAnimations[0]);
 }
 
-void Pacman::Tick(const Point& pos, const Action& action, const bool scared)
+void Pacman::Tick(const Point& pos, const Action& action, const bool /*scared*/)
 {
     if ((m_currentPos.x == pos.x * m_scale) && (m_currentPos.y == pos.y * m_scale)) {
         switch (m_prevDir) {

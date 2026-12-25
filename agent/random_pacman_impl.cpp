@@ -23,10 +23,10 @@ RandomPacmanImpl::RandomPacmanImpl(const bool controlled)
 }
 
 std::variant<Direction, Stop> RandomPacmanImpl::GetAction(const WorldState& worldState,
-                                                          const std::size_t id)
+                                                          const std::size_t /*id*/)
 {
     auto current_position = worldState.pacman.point;
-    auto walls = worldState.layout.Walls();
+    const auto& walls = worldState.layout.Walls();
 
     auto valid_actions = get_possible_actions(current_position, walls);
 

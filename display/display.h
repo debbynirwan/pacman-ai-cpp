@@ -32,6 +32,8 @@ public:
     {
     }
 
+    virtual ~DisplayInterface() = default;
+
     DisplayType GetType() const { return m_type; }
 
     std::string GetName() const
