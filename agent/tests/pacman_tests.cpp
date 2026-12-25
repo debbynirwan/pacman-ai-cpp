@@ -15,7 +15,7 @@
  */
 #include "game_rules.h"
 #include "pacman_factory.h"
-#include "random_ghost_impl.h"
+#include "tfd_pacman_impl.h"
 #include <algorithm>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -35,12 +35,19 @@ Action NearestFoodAction(const WorldState& worldState)
     return MakePacman("nearest_food")->GetAction(worldState, 0);
 }
 
+Action TfdAction(const WorldState& worldState,
+                 const TfdPacmanSettings& settings = TfdPacmanSettings())
+{
+    return TfdPacmanImpl(true, settings).GetAction(worldState, 0);
+}
+
 }
 
 TEST(PacmanFactoryTest, MakesBuiltInPacmen)
 {
     EXPECT_NE(MakePacman("random"), nullptr);
     EXPECT_NE(MakePacman("Nearest_Food"), nullptr);
+    EXPECT_NE(MakePacman("tfd"), nullptr);
     EXPECT_EQ(MakePacman("unknown"), nullptr);
 }
 
@@ -86,6 +93,82 @@ TEST(NearestFoodPacmanTest, WinsWithoutGhosts)
 
     for (int tick = 0; tick < 100 && !world.gameState.Over(); tick++)
         world = NextState(world, { { 0, NearestFoodAction(world) } });
+
+    EXPECT_TRUE(world.gameState.Won());
+}
+
+TEST(TfdPacmanTest, GoesToNearestFood)
+{
+    const auto action = TfdAction(MakeWorld("%%%%%%%%\n%.  P .%\n%%%%%%%%\n"));
+
+    EXPECT_EQ(std::get<Direction>(action), Direction::EAST);
+}
+
+TEST(TfdPacmanTest, AvoidsGhosts)
+{
+    const auto action = TfdAction(MakeWorld("%%%%%%%%%\n%.  P G.%\n%%%%%%%%%\n"));
+
+    EXPECT_EQ(std::get<Direction>(action), Direction::WEST);
+}
+
+TEST(TfdPacmanTest, GetsCapsuleIfGhostIsNear)
+{
+    // The food is nearer than the capsule.
+    const std::string withoutGhost = "%%%%%%%%%%%%\n%.o  P .   %\n%%%%%%%%%%%%\n";
+    const std::string withGhost = "%%%%%%%%%%%%\n%.o  P .  G%\n%%%%%%%%%%%%\n";
+
+    EXPECT_EQ(std::get<Direction>(TfdAction(MakeWorld(withoutGhost))), Direction::EAST);
+    EXPECT_EQ(std::get<Direction>(TfdAction(MakeWorld(withGhost))), Direction::WEST);
+}
+
+TEST(TfdPacmanTest, DoesNotEatGhostNextToItsStart)
+{
+    // The ghost would come back at its start, which is next to where Pac-man eats it.
+    auto world = MakeWorld("%%%%%%%%%\n%.. G P %\n%%%%%%%%%\n");
+    world.ghosts.begin()->second.point.x++;
+    world.ghosts.begin()->second.status = AgentStatus::SCARED;
+    world.scaredTimer = 20;
+
+    const auto action = TfdAction(world);
+    EXPECT_TRUE(std::holds_alternative<Stop>(action)
+                || std::get<Direction>(action) == Direction::EAST);
+
+    // It is safe to eat the ghost further away.
+    world = MakeWorld("%%%%%%%%%\n%G.  . P%\n%%%%%%%%%\n");
+    world.ghosts.begin()->second.point.x = 6;
+    world.ghosts.begin()->second.status = AgentStatus::SCARED;
+    world.scaredTimer = 20;
+    EXPECT_EQ(std::get<Direction>(TfdAction(world)), Direction::WEST);
+}
+
+TEST(TfdPacmanTest, TakesSafestMoveIfThereIsNoPlan)
+{
+    const auto world = MakeWorld("%%%%%%%%%\n%.  PG .%\n%%%%%%%%%\n");
+    TfdPacmanSettings settings;
+
+    settings.maxTriedMoves = 0;
+    EXPECT_EQ(std::get<Direction>(TfdAction(world, settings)), Direction::WEST);
+
+    settings.horizon = 0;
+    EXPECT_EQ(std::get<Direction>(TfdAction(world, settings)), Direction::WEST);
+
+    settings.acceptableRisks.clear();
+    EXPECT_EQ(std::get<Direction>(TfdAction(world, settings)), Direction::WEST);
+}
+
+TEST(TfdPacmanTest, StopsIfItCannotMove)
+{
+    const auto action = TfdAction(MakeWorld("%%%%%\n%P%.%\n%%%%%\n"));
+
+    EXPECT_TRUE(std::holds_alternative<Stop>(action));
+}
+
+TEST(TfdPacmanTest, WinsWithoutGhosts)
+{
+    auto world = MakeWorld("%%%%%%%\n%P.%..%\n%...%.%\n%.%...%\n%%%%%%%\n");
+
+    for (int tick = 0; tick < 100 && !world.gameState.Over(); tick++)
+        world = NextState(world, { { 0, TfdAction(world) } });
 
     EXPECT_TRUE(world.gameState.Won());
 }

@@ -12,6 +12,7 @@ target_sources(agent
             pacman_factory.cpp
             random_ghost_impl.cpp
             random_pacman_impl.cpp
+            tfd_pacman_impl.cpp
 )
 
 target_include_directories(agent
@@ -21,4 +22,5 @@ target_include_directories(agent
 target_link_libraries(agent 
     PRIVATE utilities
             game
-            layout)
+            layout
+            tfd_cpp::tfd_cpp)
