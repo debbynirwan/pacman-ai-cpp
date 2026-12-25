@@ -53,12 +53,27 @@ To run the unit tests, execute ```ctest``` in the same directory.
 To also run clang-tidy and treat its warnings as errors, execute ```cmake -DENABLE_CLANG_TIDY=ON ..``` instead.
 
 # Examples
-This framework comes with three Pac-men:
+This framework comes with four Pac-men:
 * `random`, see [random_pacman_impl.cpp](agent/random_pacman_impl.cpp). It simply checks the state of the world, get possible actions (not blocked by walls) and randomly chooses one.
 * `nearest_food`, see [nearest_food_pacman_impl.cpp](agent/nearest_food_pacman_impl.cpp). It searches for the nearest food and keeps away from ghosts.
 * `tfd`, see [tfd_pacman_impl.cpp](agent/tfd_pacman_impl.cpp). It plans its next moves with the hierarchical planner [tfd_cpp](https://github.com/debbynirwan/tfd_cpp).
+* `q_learning`, see [q_learning_pacman_impl.cpp](agent/q_learning_pacman_impl.cpp). It has learned what to do by playing many games, which is called reinforcement learning.
 
-In simulated games on [medium_5_ghosts.lay](layout_files/medium_5_ghosts.lay), `tfd` won 86% and `nearest_food` 74% of 4,000 games. `random` won none of 2,000.
+This is how many simulated games they won. `q_learning` was trained on the first map only. The other two are not part of this repository:
+
+| Map | `q_learning` | `tfd` | `nearest_food` | Games each |
+|---|---|---|---|---|
+| [medium_5_ghosts.lay](layout_files/medium_5_ghosts.lay) | 84.7% | 86.0% | 73.7% | 4,000 |
+| Open map with 2 ghosts | 99.7% | 98.6% | 95.1% | 1,000 |
+| Tight map with 3 ghosts | 86.2% | 87.3% | 77.6% | 1,000 |
+
+`random` won none of 1,000 games on the first map.
+
+To execute an example after building it, you can simply execute this in the build directory:
+
+    ./main/pacman -l ./layout_files/medium_5_ghosts.lay -p random
+
+random is your pac-man algorithm's name. Execute `./main/pacman --help` to see all options.
 
 ## How the `tfd` Pac-man works
 The planner breaks a task down into smaller ones until only moves are left. It tries the ways to do a task in this order:
@@ -70,18 +85,44 @@ The planner breaks a task down into smaller ones until only moves are left. It t
 
 A move fails if it makes it too likely that a ghost catches Pac-man, and then the planner goes back and tries something else. To estimate this, Pac-man assumes that ghosts move randomly. Because nobody knows what they really do, Pac-man only does the first move and then makes a new plan. You can change how careful it is and how far it plans ahead with `TfdPacmanSettings` in [tfd_pacman_impl.h](agent/tfd_pacman_impl.h).
 
-To execute an example after building it, you can simply execute this in the build directory:
+## How the `q_learning` Pac-man works
+It uses approximate Q-learning. Pac-man describes each move with a few numbers, such as how near the next food is, how many ghosts are close and whether they can trap it. The value of a move is the sum of these numbers, each multiplied by a weight, and Pac-man makes the move with the highest value.
 
-    ./main/pacman -l ./layout_files/medium_5_ghosts.lay -p random
+The weights are what it learns. They start at zero, and change after every move:
 
-random is your pac-man algorithm's name. Execute `./main/pacman --help` to see all options.
+    error   = reward + discount * value of the best next move - value of the move
+    weights = weights + learning rate * error * numbers that describe the move
+
+The reward is the change of the score, plus something for winning and minus something for losing. Unlike `tfd`, it is not told how ghosts move and does not plan ahead. The weights it has learned are in [q_learning_weights.txt](configs/q_learning_weights.txt), where you can read what it likes and what it avoids.
+
+### Train it yourself
+Build with optimization, because it plays many games:
+
+    cmake -DCMAKE_BUILD_TYPE=Release ..
+    make
+
+Then train it, for example on your own layout, and watch the result. This takes some seconds:
+
+    ./training/train ./layout_files/medium_5_ghosts.lay my_weights.txt
+    ./main/pacman -l ./layout_files/medium_5_ghosts.lay -p q_learning -w my_weights.txt
+
+You can change the rewards and how it learns with `TrainingSettings` in [training.h](training/training.h). To give it something new to learn from, add a `Feature` in [q_learning_pacman_impl.h](agent/q_learning_pacman_impl.h) and train it again.
+
+## Compare Pac-men
+This plays 1,000 games with each Pac-man, without a display, and shows how many it wins:
+
+    ./training/compare ./layout_files/medium_5_ghosts.lay q_learning tfd nearest_food
+
+All of them play against ghosts that use the same random numbers. Execute it without arguments to see all options.
 
 ## Write your own Pac-man Implementation
 1. Implement `GetAction` of [AgentImpl](agent/agent_impl.h). It receives the state of the world and returns what Pac-man does next.
 2. Add your source files to [agent/CMakeLists.txt](agent/CMakeLists.txt).
-3. Give it a name at the beginning of [main.cpp](main/main.cpp), so that you can choose it with `-p`:
+3. Give it a name in [main.cpp](main/main.cpp), so that you can choose it with `-p`:
 
        RegisterPacman("my_pacman", [] { return std::make_unique<MyPacman>(true); });
+
+   Do the same in [compare.cpp](training/compare.cpp) to compare it with the others.
 
 To look ahead, use `NextState` of [game_rules.h](game/game_rules.h). It tells you what the world looks like after some actions, without changing the running game:
 

@@ -1,0 +1,14 @@
+caught: -33.0425
+eats_food: 1.61713
+eats_capsule: 0.680538
+eats_ghost: 2.19392
+food_near: 2.41814
+capsule_near: 1.02514
+ghost_1_away: -15.1928
+ghost_2_away: -0.861914
+ghost_3_away: -0.477422
+ghost_4_away: 0.0489114
+ghost_5_away: -0.187788
+blocked: -0.644649
+trapped: -1.40576
+stops: -0.851331
