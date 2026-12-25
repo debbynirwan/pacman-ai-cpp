@@ -17,10 +17,13 @@
 #include <cstdlib>
 #include <exception>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 
 #include "options.h"
+#include "pacman_factory.h"
+#include "q_learning_pacman_impl.h"
 #include "sim_manager.h"
 
 #include "spdlog/spdlog.h"
@@ -37,9 +40,8 @@ void ConfigureLogging()
 }
 
 // Looks in the current directory first, and then next to the directory of the application.
-QString DefaultConfigFile()
+QString DefaultFile(const QString& fileName)
 {
-    const QString fileName = "configs/configs.yaml";
     if (QFileInfo::exists(fileName))
         return fileName;
 
@@ -74,8 +76,17 @@ Options GetOptions(QApplication& app)
         QStringList() << "c"
                       << "config",
         QCoreApplication::translate("main", "Load config file <path to config>."),
-        QCoreApplication::translate("main", "path to config"), DefaultConfigFile());
+        QCoreApplication::translate("main", "path to config"), DefaultFile("configs/configs.yaml"));
     parser.addOption(configFileOption);
+
+    QCommandLineOption weightsFileOption(
+        QStringList() << "w"
+                      << "weights",
+        QCoreApplication::translate("main",
+                                    "Load what the q_learning pacman has learned <path to weights>."),
+        QCoreApplication::translate("main", "path to weights"),
+        DefaultFile("configs/q_learning_weights.txt"));
+    parser.addOption(weightsFileOption);
 
     QCommandLineOption autoExitOption(
         QStringList() << "a"
@@ -93,6 +104,7 @@ Options GetOptions(QApplication& app)
     options.pacmanName = parser.value(pacmanNameOption).toStdString();
     options.layoutFileName = parser.value(layoutFileOption).toStdString();
     options.configFileName = parser.value(configFileOption).toStdString();
+    options.weightsFileName = parser.value(weightsFileOption).toStdString();
     options.autoExit = parser.isSet(autoExitOption);
 
     return options;
@@ -102,10 +114,13 @@ int main(int argc, char** argv)
 try {
     QApplication app(argc, argv);
 
-    // Call RegisterPacman() here to add your own Pac-man.
-
     ConfigureLogging();
     auto options = GetOptions(app);
+
+    // Call RegisterPacman() here to add your own Pac-man.
+    RegisterPacman("q_learning", [&options] {
+        return std::make_unique<QLearningPacmanImpl>(true, LoadWeights(options.weightsFileName));
+    });
 
     spdlog::info("Starting pacman-ai-cpp. Pacman Agent is {}", options.pacmanName);
 

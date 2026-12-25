@@ -38,6 +38,11 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          for pacman in nearest_food tfd; do
+          for pacman in nearest_food tfd q_learning; do
             timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p "$pacman" -a
           done
+      - name: Train and compare
+        working-directory: build
+        run: |
+          ./training/train -n 50 layout_files/medium_5_ghosts.lay weights.txt
+          ./training/compare -n 20 -w weights.txt layout_files/medium_5_ghosts.lay q_learning nearest_food

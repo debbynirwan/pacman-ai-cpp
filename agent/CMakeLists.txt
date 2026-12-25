@@ -10,6 +10,7 @@ target_sources(agent
     PRIVATE agent_utils.cpp
             nearest_food_pacman_impl.cpp
             pacman_factory.cpp
+            q_learning_pacman_impl.cpp
             random_ghost_impl.cpp
             random_pacman_impl.cpp
             tfd_pacman_impl.cpp
