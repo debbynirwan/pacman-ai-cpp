@@ -48,16 +48,19 @@ To build the application, from the root directory, execute:
      cmake ..
      make
 
+This makes an optimized build. To debug it, execute ```cmake -DCMAKE_BUILD_TYPE=Debug ..``` instead. The `simulation` Pac-man then thinks too long to play at normal speed.
+
 To run the unit tests, execute ```ctest``` in the same directory.
 
 To also run clang-tidy and treat its warnings as errors, execute ```cmake -DENABLE_CLANG_TIDY=ON ..``` instead.
 
 # Examples
-This framework comes with four Pac-men:
+This framework comes with five Pac-men:
 * `random`, see [random_pacman_impl.cpp](agent/random_pacman_impl.cpp). It simply checks the state of the world, get possible actions (not blocked by walls) and randomly chooses one.
 * `nearest_food`, see [nearest_food_pacman_impl.cpp](agent/nearest_food_pacman_impl.cpp). It searches for the nearest food and keeps away from ghosts.
 * `tfd`, see [tfd_pacman_impl.cpp](agent/tfd_pacman_impl.cpp). It plans its next moves with the hierarchical planner [tfd_cpp](https://github.com/debbynirwan/tfd_cpp).
 * `q_learning`, see [q_learning_pacman_impl.cpp](agent/q_learning_pacman_impl.cpp). It has learned what to do by playing many games, which is called reinforcement learning.
+* `simulation`, see [simulation_pacman_impl.cpp](agent/simulation_pacman_impl.cpp). It simulates what could happen after each move, and makes the one that works out best.
 
 ## Ghosts
 Choose who to play against with `-g`:
@@ -72,16 +75,16 @@ Ghosts that hunt make a random move 20% of the time, and run away while they are
 The maps are in [layout_files](layout_files). Do not train on those in [layout_files/test](layout_files/test), so that they show how well your Pac-man plays on maps that it has never seen.
 
 ## Which Pac-man is the best?
-This is how many simulated games they won on average on all six maps, with 1,000 games for each map and kind of ghosts:
+This is how many simulated games they won on average on all six maps, with 1,000 games for each map and kind of ghosts (200 for `simulation`, because it thinks longer):
 
-| Ghosts | `q_learning` | `tfd` | `nearest_food` |
-|---|---|---|---|
-| `random` | 93.3% | 93.2% | 84.1% |
-| `chase` | 36.4% | 41.1% | 28.5% |
-| `ambush` | 38.4% | 38.5% | 29.1% |
-| `mixed` | 34.4% | 40.7% | 27.9% |
+| Ghosts | `simulation` | `q_learning` | `tfd` | `nearest_food` |
+|---|---|---|---|---|
+| `random` | 97.7% | 93.3% | 93.2% | 84.1% |
+| `chase` | 78.8% | 36.4% | 41.1% | 28.5% |
+| `ambush` | 69.9% | 38.4% | 38.5% | 29.1% |
+| `mixed` | 73.0% | 34.4% | 40.7% | 27.9% |
 
-There is a lot to improve against ghosts that hunt. `q_learning` was trained only on [medium_5_ghosts.lay](layout_files/medium_5_ghosts.lay) against random ghosts, and `tfd` expects that ghosts move randomly.
+`simulation` is the only one that finds out how the ghosts move. `q_learning` was trained only on [medium_5_ghosts.lay](layout_files/medium_5_ghosts.lay) against random ghosts, and `tfd` expects that ghosts move randomly.
 
 To execute an example after building it, you can simply execute this in the build directory:
 
@@ -110,12 +113,7 @@ The weights are what it learns. They start at zero, and change after every move:
 The reward is the change of the score, plus something for winning and minus something for losing. Unlike `tfd`, it is not told how ghosts move and does not plan ahead. The weights it has learned are in [q_learning_weights.txt](configs/q_learning_weights.txt), where you can read what it likes and what it avoids.
 
 ### Train it yourself
-Build with optimization, because it plays many games:
-
-    cmake -DCMAKE_BUILD_TYPE=Release ..
-    make
-
-Then train it, for example on your own layout, and watch the result. This takes some seconds:
+Train it, for example on your own layout, and watch the result. This takes some seconds:
 
     ./training/train ./layout_files/medium_5_ghosts.lay my_weights.txt
     ./main/pacman -l ./layout_files/medium_5_ghosts.lay -p q_learning -w my_weights.txt
@@ -125,6 +123,18 @@ You can also train it on several maps against other ghosts. A directory stands f
     ./training/train -g chase ./layout_files my_weights.txt
 
 You can change the rewards and how it learns with `TrainingSettings` in [training.h](training/training.h). To give it something new to learn from, add a `Feature` in [q_learning_pacman_impl.h](agent/q_learning_pacman_impl.h) and train it again.
+
+## How the `simulation` Pac-man works
+Before each move, it plays many short games against itself:
+
+1. It has a simple rule to choose its usual move: go to the nearest food, keep away from ghosts, and get a capsule if a ghost is near.
+2. It simulates the next 30 moves after its usual move and after each other possible move, up to about 400 times in total. In these simulations, it follows its simple rule after the first move.
+3. A simulation in which it is caught counts 0, and the others count a bit more for each food that it has eaten.
+4. It leaves its usual way only if another move is clearly better on average. Otherwise it would waver between moves that are equally good.
+
+To simulate ghosts, it has to know how they move. It knows all kinds of ghosts in [ghost_factory.h](agent/ghost_factory.h), including your own, but nobody tells it which of them it plays against. It finds out by watching them: after each move, it asks every kind what it would have done, and those that agree with what the ghost really did become more likely.
+
+It does not have to be trained. You can change how many games it simulates, how far it looks ahead and how careful it is with `SimulationPacmanSettings` in [simulation_pacman_impl.h](agent/simulation_pacman_impl.h).
 
 ## Compare Pac-men
 This plays 1,000 games with each Pac-man on every map against all kinds of ghosts, without a display:
@@ -136,7 +146,7 @@ It shows how many games they win, how sure that is, and how long they think abou
     Map                     Ghosts              q_learning                  tfd         nearest_food
     large_4_ghosts          chase       21.9 (19.4 - 24.6)   41.6 (38.6 - 44.7)   17.8 (15.6 - 20.3)
 
-To play less, choose a single map instead of the directory, the ghosts with `-g`, or the number of games with `-n`. It plays as many games at the same time as your computer has cores, so use `-j 1` if you want to measure the time. Execute it without arguments to see all options.
+To play less, choose a single map instead of the directory, the ghosts with `-g`, or the number of games with `-n`. It plays as many games at the same time as your computer has cores, so use `-j 1` if you want to measure the time. The `simulation` Pac-man thinks much longer than the others, so play fewer games with it, for example with `-n 50`. Execute it without arguments to see all options.
 
 ## Write your own Pac-man Implementation
 1. Implement `GetAction` of [AgentImpl](agent/agent_impl.h). It receives the state of the world and returns what Pac-man does next.
@@ -155,7 +165,7 @@ To look ahead, use `NextState` of [game_rules.h](game/game_rules.h). It tells yo
     if (next.gameState.Lost())
         // better do something else
 
-You can call it again on the result to look further ahead.
+You can call it again on the result to look further ahead. If you do not need the old state, `Advance` changes it directly, which is faster.
 
 ## Write your own layout
 A layout is a text file in which all rows have the same length. It must be surrounded by walls and have exactly one Pac-man:

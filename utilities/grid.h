@@ -41,6 +41,7 @@ public:
     void Set(const std::size_t x, const std::size_t y, const T& val);
     T Get(const std::size_t x, const std::size_t y) const;
     bool AllInitialValues() const;
+    std::size_t CountOtherValues() const;   // Those that are not the initial value
 
 private:
     friend std::ostream& operator<<(std::ostream& os, const Grid& grid)
@@ -86,4 +87,9 @@ template <typename T> T Grid<T>::Get(const std::size_t x, const std::size_t y) c
 template <typename T> bool Grid<T>::AllInitialValues() const
 {
     return m_nonInitialValueCount == 0;
+}
+
+template <typename T> std::size_t Grid<T>::CountOtherValues() const
+{
+    return m_nonInitialValueCount;
 }

@@ -34,6 +34,9 @@ enum class Direction { NORTH, SOUTH, EAST, WEST };
 
 struct Stop { };
 
+inline bool operator==(const Stop&, const Stop&) { return true; }
+inline bool operator!=(const Stop&, const Stop&) { return false; }
+
 using Action = std::variant<Direction, Stop>;
 
 bool operator==(const Agent& agent1, const Agent& agent2);

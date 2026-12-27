@@ -51,6 +51,7 @@ TEST_F(GridTest, AllInitialValues)
     grid.Set(1, 1, 300);
     grid.Set(2, 1, 200);
     EXPECT_FALSE(grid.AllInitialValues());
+    EXPECT_EQ(grid.CountOtherValues(), 2);
 
     grid.Set(1, 1, 0);
     grid.Set(1, 1, 0);

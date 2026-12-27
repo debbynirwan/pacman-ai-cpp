@@ -38,6 +38,10 @@ public:
     const std::vector<Point>& Capsules() const;
     const std::vector<Agent>& Agents() const;
 
+    // Only copies of the same layout are equal.
+    bool operator==(const Layout& other) const { return m_data == other.m_data; }
+    bool operator!=(const Layout& other) const { return m_data != other.m_data; }
+
 private:
     struct Data;
 

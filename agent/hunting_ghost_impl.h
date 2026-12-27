@@ -16,8 +16,10 @@
 #pragma once
 
 #include <random>
+#include <vector>
 
 #include "agent_impl.h"
+#include "distances.h"
 
 enum class Hunt {
     CHASE,   // Takes the shortest way to Pac-man
@@ -46,4 +48,6 @@ private:
     Hunt m_hunt;
     std::mt19937* m_generator;
     HuntingGhostSettings m_settings;
+    Maze m_maze;
+    std::vector<Exit> m_exits;   // Of the current position, in random order
 };

@@ -20,6 +20,7 @@
 #include "nearest_food_pacman_impl.h"
 #include "pacman_factory.h"
 #include "random_pacman_impl.h"
+#include "simulation_pacman_impl.h"
 #include "tfd_pacman_impl.h"
 
 namespace {
@@ -29,6 +30,7 @@ std::map<std::string, PacmanMaker>& Makers()
     static std::map<std::string, PacmanMaker> makers {
         {"nearest_food", [] { return std::make_unique<NearestFoodPacmanImpl>(true); }},
         {"random",       [] { return std::make_unique<RandomPacmanImpl>(true); }     },
+        {"simulation",   [] { return std::make_unique<SimulationPacmanImpl>(true); } },
         {"tfd",          [] { return std::make_unique<TfdPacmanImpl>(true); }        },
     };
 

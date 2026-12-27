@@ -31,6 +31,8 @@ void UpdateScaredTimerAndStatus(WorldState& worldState)
     }
 }
 
+}
+
 void Advance(WorldState& worldState, const AgentActions& agentActions)
 {
     if (worldState.gameState.Over())
@@ -52,8 +54,6 @@ void Advance(WorldState& worldState, const AgentActions& agentActions)
     }
 
     worldState.gameState.won = !worldState.gameState.Lost() && worldState.food.AllInitialValues();
-}
-
 }
 
 WorldState NextState(const WorldState& worldState, const AgentActions& agentActions)
