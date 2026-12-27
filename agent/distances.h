@@ -15,6 +15,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <limits>
 #include <optional>
@@ -80,6 +81,25 @@ private:
     std::vector<int> m_distances;
     std::vector<Point> m_reached;
 };
+
+// Calls visit(point) for all points that Pac-man reaches before any ghost, except for the one where
+// it is. If a ghost could stop it on the way, the ghost would also be faster at the end of it, so
+// it is enough to compare the distances.
+template <typename Visit>
+void ForEachEscape(const Distances& pacman, const std::vector<const Distances*>& ghosts,
+                   const int maxDistance, const Visit& visit)
+{
+    for (const auto& point : pacman.Reached()) {
+        const int distance = pacman.To(point);
+        if (distance > maxDistance)
+            break;
+        if (distance > 0
+            && std::all_of(ghosts.begin(), ghosts.end(), [&](const Distances* ghost) {
+                   return distance < ghost->To(point);
+               }))
+            visit(point);
+    }
+}
 
 struct Exit {
     Direction direction;

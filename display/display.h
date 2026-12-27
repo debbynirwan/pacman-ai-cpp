@@ -18,6 +18,8 @@
 #include "agent.h"
 #include "game_state.h"
 #include "layout.h"
+#include <cstddef>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -47,6 +49,9 @@ public:
     virtual void Tick(const WorldState& worldState, const std::map<std::size_t, Action>& actions)
         = 0;
     virtual void Initialize(const WorldState& worldState) = 0;
+
+    // The ghosts that Pac-man sees. The others look different.
+    virtual void ShowVisibleGhosts(const std::map<std::size_t, ::Agent>& visible) = 0;
 
 private:
     DisplayType m_type;

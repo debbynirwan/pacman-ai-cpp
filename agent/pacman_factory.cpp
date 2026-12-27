@@ -36,6 +36,7 @@ std::unique_ptr<AgentImpl> MakeSimulation(AgentSettings& settings)
     settings.Read("certainty", values.certainty);
     settings.Read("risk_per_food", values.riskPerFood);
     settings.Read("samples", values.samples);
+    settings.Read("guesses", values.guesses);
     settings.Read("seed", values.seed);
 
     return std::make_unique<SimulationPacmanImpl>(true, values);

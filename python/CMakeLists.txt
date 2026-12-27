@@ -8,6 +8,7 @@ target_link_libraries(_core PRIVATE training)
 
 install(TARGETS _core DESTINATION pacman_ai)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/layout_files DESTINATION pacman_ai)
-install(FILES ${PROJECT_SOURCE_DIR}/configs/neural_network.bin
+install(FILES ${PROJECT_SOURCE_DIR}/configs/ghost_weights.txt
+              ${PROJECT_SOURCE_DIR}/configs/neural_network.bin
               ${PROJECT_SOURCE_DIR}/configs/q_learning_weights.txt
         DESTINATION pacman_ai)

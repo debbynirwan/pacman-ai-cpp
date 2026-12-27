@@ -22,6 +22,7 @@
 
 #include "agent_utils.h"
 #include "random_selector.h"
+#include "visible_world.h"
 
 namespace {
 
@@ -71,7 +72,8 @@ GameResult ResultOf(const WorldState& worldState, const std::size_t ticks)
 {
     const auto& state = worldState.gameState;
 
-    return { state.Won(), state.Lost(), state.score, ticks };
+    return { state.Won(), state.Lost(), state.score, ticks,
+             worldState.food.CountOtherValues() };
 }
 
 }
@@ -79,13 +81,13 @@ GameResult ResultOf(const WorldState& worldState, const std::size_t ticks)
 GameResult PlayGame(WorldState worldState, AgentImpl& pacman, const Ghosts& ghosts,
                     const std::size_t maxTicks, const TimeLimit& timeLimit)
 {
-    pacman.StartGame(worldState, 0, timeLimit);
+    StartPacman(pacman, worldState, timeLimit);
     StartGame(ghosts, worldState, timeLimit);
 
     std::size_t ticks = 0;
     for (; ticks < maxTicks && !worldState.gameState.Over(); ticks++) {
         auto actions = GhostActions(ghosts, worldState);
-        actions.insert({ 0, pacman.GetAction(worldState, 0) });
+        actions.insert({ 0, PacmanAction(pacman, worldState) });
         worldState = NextState(worldState, actions);
     }
 

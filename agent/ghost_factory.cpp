@@ -19,18 +19,27 @@
 #include <utility>
 
 #include "hunting_ghost_impl.h"
+#include "learned_ghost_impl.h"
 #include "names.h"
 #include "random_ghost_impl.h"
 
 namespace {
 
+double ReadSkill(AgentSettings& settings)
+{
+    double skill = HuntingGhostSettings().skill;
+    settings.Read("skill", skill);
+    if (skill < 0.0 || skill > 1.0)
+        throw std::invalid_argument("the skill of ghosts must be from 0 to 1");
+
+    return skill;
+}
+
 HuntingGhostSettings ReadHuntingSettings(AgentSettings& settings)
 {
     HuntingGhostSettings values;
-    settings.Read("skill", values.skill);
+    values.skill = ReadSkill(settings);
     settings.Read("ambush_distance", values.ambushDistance);
-    if (values.skill < 0.0 || values.skill > 1.0)
-        throw std::invalid_argument("the skill of ghosts must be from 0 to 1");
 
     return values;
 }
@@ -65,50 +74,82 @@ std::unique_ptr<AgentImpl> MakeMixed(const std::size_t id, std::mt19937& generat
     return MakeRandom(id, generator, settings);
 }
 
-std::map<std::string, GhostMakerWithSettings>& Makers()
+struct Kind {
+    GhostMakerWithSettings maker;
+    Predictable predictable = Predictable::YES;
+};
+
+std::map<std::string, Kind>& Kinds()
 {
-    static std::map<std::string, GhostMakerWithSettings> makers {
-        {"ambush", MakeHunter<Hunt::AMBUSH>},
-        {"chase",  MakeHunter<Hunt::CHASE> },
-        {"mixed",  MakeMixed               },
-        {"random", MakeRandom              },
+    static std::map<std::string, Kind> kinds {
+        {"ambush", { MakeHunter<Hunt::AMBUSH> }},
+        {"chase",  { MakeHunter<Hunt::CHASE> } },
+        {"mixed",  { MakeMixed }               },
+        {"random", { MakeRandom }              },
     };
 
-    return makers;
+    return kinds;
 }
 
 }
 
-void RegisterGhosts(const std::string& name, const GhostMaker& maker)
+void RegisterGhosts(const std::string& name, const GhostMaker& maker,
+                    const Predictable predictable)
 {
     const GhostMakerWithSettings withSettings
         = [maker](const std::size_t id, std::mt19937& generator, AgentSettings& /*settings*/) {
               return maker(id, generator);
           };
-    RegisterGhosts(name, withSettings);
+    RegisterGhosts(name, withSettings, predictable);
 }
 
-void RegisterGhosts(const std::string& name, const GhostMakerWithSettings& maker)
+void RegisterGhosts(const std::string& name, const GhostMakerWithSettings& maker,
+                    const Predictable predictable)
 {
-    if (!IsValidName(name) || !Makers().insert({ ToLower(name), maker }).second)
+    if (!IsValidName(name) || !Kinds().insert({ ToLower(name), { maker, predictable } }).second)
         throw std::invalid_argument("ghosts name is not valid or already used: " + name);
 }
 
 std::vector<std::string> GhostNames()
 {
     std::vector<std::string> names;
-    for (const auto& [name, maker] : Makers())
+    for (const auto& [name, kind] : Kinds())
         names.push_back(name);
 
     return names;
+}
+
+std::vector<std::string> PredictableGhostNames()
+{
+    std::vector<std::string> names;
+    for (const auto& [name, kind] : Kinds()) {
+        if (kind.predictable == Predictable::YES)
+            names.push_back(name);
+    }
+
+    return names;
+}
+
+void RegisterLearnedGhosts(const std::string& weightsFile)
+{
+    const auto make = [weightsFile](const std::size_t /*id*/, std::mt19937& generator,
+                                    AgentSettings& settings) {
+        auto fileName = weightsFile;
+        settings.Read("weights", fileName);
+        const auto skill = ReadSkill(settings);
+
+        return std::make_unique<LearnedGhostImpl>(false, LoadGhostWeights(fileName), skill,
+                                                  generator);
+    };
+    RegisterGhosts("learned", GhostMakerWithSettings(make), Predictable::NO);
 }
 
 Ghosts MakeGhosts(const std::string& description, const WorldState& worldState,
                   std::mt19937& generator)
 {
     AgentSettings settings(description);
-    const auto maker = Makers().find(settings.AgentName());
-    if (maker == Makers().end()) {
+    const auto kind = Kinds().find(settings.AgentName());
+    if (kind == Kinds().end()) {
         std::string names;
         for (const auto& known : GhostNames())
             names += " " + known;
@@ -118,7 +159,7 @@ Ghosts MakeGhosts(const std::string& description, const WorldState& worldState,
 
     Ghosts ghosts;
     for (const auto& [id, ghost] : worldState.ghosts)
-        ghosts.insert({ id, maker->second(id, generator, settings) });
+        ghosts.insert({ id, kind->second.maker(id, generator, settings) });
     if (!ghosts.empty())
         settings.CheckAllKnown();
 

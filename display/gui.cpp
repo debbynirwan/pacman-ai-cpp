@@ -160,4 +160,10 @@ void GuiDisplay::Tick(const WorldState& worldState, const std::map<std::size_t, 
     }
 }
 
+void GuiDisplay::ShowVisibleGhosts(const std::map<std::size_t, ::Agent>& visible)
+{
+    for (const auto& [id, ghost] : m_ghosts)
+        ghost->setOpacity(visible.count(id) > 0 ? 1.0 : HIDDEN_GHOST_OPACITY);
+}
+
 }

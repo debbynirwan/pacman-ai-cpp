@@ -40,17 +40,20 @@ class Evaluation:
         return f"{self.win_rate:.1%} ({low:.1%} - {high:.1%})"
 
 
-def evaluate(policy, layout="medium_5_ghosts", ghosts="random", *, games=1000, seed=1000000):
+def evaluate(
+    policy, layout="medium_5_ghosts", ghosts="random", *, games=1000, seed=1000000, sight=None
+):
     """Plays many games.
 
     policy is either the name of a built-in Pac-man, or a function that gets the observation and the
     action mask and returns an action. The ghosts are the same as in the command line tool "compare"
-    if the seed is the same, so that the results can be compared.
+    if the seed is the same, so that the results can be compared. sight limits how far Pac-man can
+    see ghosts, see PacmanEnv.
     """
     if games < 1:
         raise ValueError("games must be at least 1")
 
-    env = PacmanEnv(layout, ghosts)
+    env = PacmanEnv(layout, ghosts, sight=sight)
     won = lost = score = 0
     for game in range(games):
         if isinstance(policy, str):

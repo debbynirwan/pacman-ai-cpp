@@ -15,6 +15,8 @@
  */
 #pragma once
 
+#include <cstddef>
+#include <optional>
 #include <string>
 
 struct Options {
@@ -23,5 +25,6 @@ struct Options {
     std::string ghostsName;
     std::string configFileName;
     std::string weightsFileName;
+    std::optional<std::size_t> sight;   // Instead of the one in the config file
     bool autoExit;
 };

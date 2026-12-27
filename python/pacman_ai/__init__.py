@@ -37,6 +37,7 @@ _DIRECTORY = Path(__file__).parent
 _core._register_trained_pacmen(
     str(_DIRECTORY / "q_learning_weights.txt"), str(_DIRECTORY / "neural_network.bin")
 )
+_core._register_learned_ghosts(str(_DIRECTORY / "ghost_weights.txt"))
 
 
 class Action(IntEnum):

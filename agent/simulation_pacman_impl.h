@@ -47,6 +47,9 @@ struct SimulationPacmanSettings {
     // How often to ask each kind of ghosts what it would have done, to find out who it is
     std::size_t samples = 20;
 
+    // How many possibilities it remembers where the ghosts are that it does not see
+    std::size_t guesses = 100;
+
     std::mt19937::result_type seed = 1;
 };
 
@@ -56,8 +59,13 @@ using Belief = std::map<std::string, double>;
 // Simulates what could happen after each possible move, and makes the one with the best average
 // result. In the simulations, Pac-man goes to the nearest food and keeps away from ghosts.
 //
-// It knows all kinds of ghosts in ghost_factory.h, but not which of them it plays against. It finds
-// out by watching them: kinds that would often have moved like a ghost did become more likely.
+// It knows all predictable kinds of ghosts in ghost_factory.h, but not which of them it plays
+// against. It finds out by watching them: kinds that would often have moved like a ghost did become
+// more likely.
+//
+// If it does not see all ghosts, it keeps many guesses where the others could be. It moves them
+// like the ghosts would, and gives up those that it would see. Every simulation starts from one of
+// them.
 class SimulationPacmanImpl : public AgentImpl {
 public:
     SimulationPacmanImpl(const bool controlled,
@@ -85,6 +93,9 @@ public:
     // What it thinks about each ghost
     const std::map<std::size_t, Belief>& Beliefs() const { return m_beliefs; }
 
+    // Where it thinks the ghosts could be
+    const std::vector<std::map<std::size_t, Agent>>& Guesses() const { return m_guesses; }
+
 private:
     // The average of some values, and how much it could be wrong
     class Average {
@@ -104,7 +115,12 @@ private:
         Average advantage;   // How much better it is than the usual move
     };
 
+    using GhostStates = std::map<std::size_t, Agent>;
+
     void WatchGhosts(const WorldState& worldState);
+    void GuessWhereGhostsAre(const WorldState& worldState);
+    void MoveGuess(GhostStates& guess, const WorldState& worldState);
+    void GiveUpWrongGuesses(const std::size_t id, const WorldState& worldState);
     std::map<std::size_t, AgentImpl*> GuessGhosts();
     void Compare(const WorldState& worldState, const Action& usual,
                  std::vector<Alternative>& alternatives);
@@ -117,8 +133,9 @@ private:
     std::mt19937 m_ghostGenerator;   // Used by the simulated ghosts
     std::map<std::string, Ghosts> m_ghosts;
     std::map<std::size_t, Belief> m_beliefs;
+    std::vector<GhostStates> m_guesses;   // Only one if it sees all ghosts
     std::vector<std::pair<Action, double>> m_advantages;
     TimeLimit m_timeLimit;
-    std::optional<WorldState> m_previous;   // The last state it has seen
+    std::optional<WorldState> m_previous;   // The last state it has seen in this game
     Maze m_maze;
 };

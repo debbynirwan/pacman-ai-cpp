@@ -18,10 +18,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <stdexcept>
 
 #include "agent_utils.h"
 #include "game_rules.h"
+#include "random_selector.h"
+#include "visible_world.h"
 
 namespace {
 
@@ -147,17 +150,25 @@ void SimulationPacmanImpl::StartGame(const WorldState& start, const std::size_t 
                                      const TimeLimit& timeLimit)
 {
     m_timeLimit = timeLimit;
-    m_previous = start;
+    m_previous.reset();
     m_generator.seed(m_settings.seed);
     m_ghostGenerator.seed(m_settings.seed);
 
+    // The map shows where all ghosts start, even if Pac-man does not see them.
+    auto complete = start;
+    for (const auto& agent : start.layout.Agents()) {
+        if (agent.type == AgentType::GHOST)
+            complete.ghosts.insert({ agent.id, agent });
+    }
+    m_guesses = { complete.ghosts };
+
     m_ghosts.clear();
     m_beliefs.clear();
-    for (const auto& name : GhostNames()) {
+    for (const auto& name : PredictableGhostNames()) {
         const auto& ghosts
-            = m_ghosts.insert({ name, MakeGhosts(name, start, m_ghostGenerator) }).first->second;
-        ::StartGame(ghosts, start, timeLimit);
-        for (const auto& [id, ghost] : start.ghosts)
+            = m_ghosts.insert({ name, MakeGhosts(name, complete, m_ghostGenerator) }).first->second;
+        ::StartGame(ghosts, complete, timeLimit);
+        for (const auto& [id, ghost] : complete.ghosts)
             m_beliefs[id][name] = 1.0;
     }
 }
@@ -165,12 +176,14 @@ void SimulationPacmanImpl::StartGame(const WorldState& start, const std::size_t 
 std::variant<Direction, Stop> SimulationPacmanImpl::GetAction(const WorldState& worldState,
                                                               const std::size_t /*id*/)
 {
-    if (!m_previous)
+    if (m_ghosts.empty())
         throw std::logic_error("StartGame has to be called before GetAction");
 
     const Deadline deadline(m_timeLimit);
     m_maze.Use(worldState.layout);
-    WatchGhosts(worldState);
+    if (m_previous)
+        WatchGhosts(worldState);
+    GuessWhereGhostsAre(worldState);
     m_previous = worldState;
 
     const auto usual = UsualMove(worldState);
@@ -228,11 +241,15 @@ std::variant<Direction, Stop> SimulationPacmanImpl::GetAction(const WorldState& 
 void SimulationPacmanImpl::Compare(const WorldState& worldState, const Action& usual,
                                    std::vector<Alternative>& alternatives)
 {
+    auto world = worldState;
+    world.ghosts = m_guesses.size() == 1
+        ? m_guesses.front()
+        : *SelectRandomly(m_guesses.begin(), m_guesses.end(), m_generator);
     const auto ghosts = GuessGhosts();
     const auto seed = m_generator();
     const auto simulate = [&](const Action& move) {
         m_ghostGenerator.seed(seed);
-        return Simulate(worldState, move, ghosts);
+        return Simulate(world, move, ghosts);
     };
 
     const double usualResult = simulate(usual);
@@ -243,11 +260,16 @@ void SimulationPacmanImpl::Compare(const WorldState& worldState, const Action& u
 void SimulationPacmanImpl::WatchGhosts(const WorldState& worldState)
 {
     for (auto& [id, belief] : m_beliefs) {
-        const auto& before = m_previous->ghosts.at(id).point;
-        const auto direction = point_to_direction(worldState.ghosts.at(id).point - before);
+        const auto ghostBefore = m_previous->ghosts.find(id);
+        const auto ghostNow = worldState.ghosts.find(id);
+        if (ghostBefore == m_previous->ghosts.end() || ghostNow == worldState.ghosts.end())
+            continue;
+
+        const auto& before = ghostBefore->second.point;
+        const auto direction = point_to_direction(ghostNow->second.point - before);
 
         // It has not moved, or was eaten.
-        if (!direction || move(before, *direction) != worldState.ghosts.at(id).point)
+        if (!direction || move(before, *direction) != ghostNow->second.point)
             continue;
 
         double sum = 0.0;
@@ -262,6 +284,72 @@ void SimulationPacmanImpl::WatchGhosts(const WorldState& worldState)
         }
         for (auto& [name, probability] : belief)
             probability = std::max(probability / sum, SmallestBelief);
+    }
+}
+
+void SimulationPacmanImpl::GuessWhereGhostsAre(const WorldState& worldState)
+{
+    if (worldState.ghosts.size() == m_beliefs.size()) {
+        m_guesses = { worldState.ghosts };
+        return;
+    }
+
+    // Everything was known until now if there is only one.
+    m_guesses.resize(std::max<std::size_t>(m_settings.guesses, 1), GhostStates(m_guesses.front()));
+    if (m_previous) {
+        for (auto& guess : m_guesses)
+            MoveGuess(guess, worldState);
+    }
+
+    for (const auto& [id, belief] : m_beliefs) {
+        const auto seen = worldState.ghosts.find(id);
+        if (seen == worldState.ghosts.end()) {
+            GiveUpWrongGuesses(id, worldState);
+            continue;
+        }
+        for (auto& guess : m_guesses)
+            guess.at(id) = seen->second;
+    }
+}
+
+// What the ghosts could have done while Pac-man made its last move
+void SimulationPacmanImpl::MoveGuess(GhostStates& guess, const WorldState& worldState)
+{
+    auto world = *m_previous;
+    world.ghosts = guess;
+
+    AgentActions actions;
+    const auto direction = point_to_direction(worldState.pacman.point - world.pacman.point);
+    actions[0] = direction ? Action(*direction) : Action(Stop {});
+    for (const auto& [id, ghost] : GuessGhosts())
+        actions[id] = ghost->GetAction(world, id);
+    Advance(world, actions);
+
+    guess = world.ghosts;
+}
+
+// Pac-man would see a ghost if it was near. Replaces such guesses by others that are possible.
+void SimulationPacmanImpl::GiveUpWrongGuesses(const std::size_t id, const WorldState& worldState)
+{
+    const auto& distances = m_maze.From(worldState.pacman.point);
+    const auto isPossible
+        = [&](const Point& point) { return !CanSee(worldState.config, distances, point); };
+
+    std::vector<Point> possible;
+    for (const auto& guess : m_guesses) {
+        if (isPossible(guess.at(id).point))
+            possible.push_back(guess.at(id).point);
+    }
+    if (possible.empty())
+        std::copy_if(distances.Reached().begin(), distances.Reached().end(),
+                     std::back_inserter(possible), isPossible);
+    if (possible.empty())
+        return;
+
+    for (auto& guess : m_guesses) {
+        auto& point = guess.at(id).point;
+        if (!isPossible(point))
+            point = *SelectRandomly(possible.begin(), possible.end(), m_generator);
     }
 }
 

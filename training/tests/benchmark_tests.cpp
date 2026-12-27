@@ -182,6 +182,37 @@ TEST(PlayTest, HuntersAreHarderThanRandomGhosts)
     EXPECT_GT(scores.at(0).won, scores.at(1).won + 100);
 }
 
+TEST(PlayTest, LearnedGhostsAreHarderThanHunters)
+{
+    const auto learned
+        = "learned:weights=" + std::string(CONFIG_DIRECTORY) + "/ghost_weights.txt";
+    RegisterLearnedGhosts("");
+    const WorldState world(std::string(LAYOUT_DIRECTORY) + "/small_2_ghosts.lay");
+    const auto scores = Play(
+        {
+            { world, "ambush", "nearest_food" },
+            { world,  learned, "nearest_food" }
+    },
+        WithGames(300, 2));
+
+    EXPECT_GT(scores.at(0).won, scores.at(1).won + 60);
+}
+
+TEST(PlayTest, PacmanWinsLessIfItCannotSeeGhosts)
+{
+    GameConfig blind;
+    blind.sight = 0;
+    const auto fileName = std::string(LAYOUT_DIRECTORY) + "/small_2_ghosts.lay";
+    const auto scores = Play(
+        {
+            {        { fileName }, "chase", "nearest_food" },
+            { { fileName, blind }, "chase", "nearest_food" }
+    },
+        WithGames(200, 2));
+
+    EXPECT_GT(scores.at(0).won, scores.at(1).won + 60);
+}
+
 TEST(PlayTest, TellsAgentsAboutGamesAndTheTimeLimit)
 {
     // Finds out what an agent is told

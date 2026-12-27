@@ -16,6 +16,7 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <string>
 
 struct GameConfig {
@@ -23,6 +24,10 @@ struct GameConfig {
     int foodEatingScore = 100;
     int ghostEatingScore = 200;
     int movementCost = 10;
+
+    // How many steps away a ghost can be so that Pac-man still sees it. It cannot look through
+    // walls: this is the length of the way. Pac-man sees all ghosts if there is no value.
+    std::optional<std::size_t> sight {};
 };
 
 // Reads the rules of the game from a yaml file. Missing values keep their defaults.

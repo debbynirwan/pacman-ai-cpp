@@ -30,6 +30,14 @@ GameConfig LoadGameConfig(const std::string& fileName)
     if (scaredTick < 0)
         throw std::invalid_argument("scared_tick must not be negative in " + fileName);
 
+    if (configs["sight"]) {
+        const auto sight = configs["sight"].as<int>();
+        if (sight < 0)
+            throw std::invalid_argument("sight must not be negative in " + fileName);
+
+        config.sight = static_cast<std::size_t>(sight);
+    }
+
     config.scaredTick = static_cast<std::size_t>(scaredTick);
     config.foodEatingScore = configs["food_eating_score"].as<int>(config.foodEatingScore);
     config.ghostEatingScore = configs["ghost_eating_score"].as<int>(config.ghostEatingScore);

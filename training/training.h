@@ -31,6 +31,7 @@ struct GameResult {
     bool lost;
     int score;
     std::size_t ticks;
+    std::size_t foodLeft;
 };
 
 // Plays a game without a display. A game that takes too long is neither won nor lost. It tells all

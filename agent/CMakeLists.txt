@@ -11,6 +11,7 @@ target_sources(agent
             agent_utils.cpp
             ghost_factory.cpp
             hunting_ghost_impl.cpp
+            learned_ghost_impl.cpp
             nearest_food_pacman_impl.cpp
             neural_network_pacman_impl.cpp
             pacman_factory.cpp
@@ -20,6 +21,7 @@ target_sources(agent
             random_pacman_impl.cpp
             simulation_pacman_impl.cpp
             tfd_pacman_impl.cpp
+            visible_world.cpp
 )
 
 target_include_directories(agent

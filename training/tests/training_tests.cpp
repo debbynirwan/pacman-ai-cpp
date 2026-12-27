@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "ghost_training.h"
+#include "pacman_factory.h"
 #include "training.h"
 #include <fstream>
 #include <gtest/gtest.h>
@@ -265,6 +267,71 @@ TEST(TrainingTest, NeedsGames)
 
     settings.games = 1;
     EXPECT_THROW(Train({}, settings, generator), std::invalid_argument);
+}
+
+TEST(GhostTrainingTest, LearnsToCatchPacman)
+{
+    GhostTrainingSettings settings;
+    settings.pacmen = { "nearest_food" };
+    settings.generations = 4;
+    settings.teams = 12;
+    settings.best = 3;
+    settings.games = 10;
+    settings.jobs = 4;
+
+    const std::vector<WorldState> starts { MakeSmallWorld() };
+    std::vector<GhostGeneration> generations;
+    const auto weights = TrainGhosts(
+        starts, settings,
+        [&](const GhostGeneration& generation) { generations.push_back(generation); });
+
+    ASSERT_EQ(generations.size(), 4);
+    EXPECT_EQ(generations.back().number, 4);
+    EXPECT_EQ(generations.back().weights, weights);
+
+    const auto countWins = [&](const GhostWeights& ghostWeights) {
+        std::size_t won = 0;
+        for (std::mt19937::result_type seed = 1000; seed < 1200; seed++) {
+            std::mt19937 generator(seed);
+            Ghosts ghosts;
+            ghosts.insert(
+                { 1, std::make_unique<LearnedGhostImpl>(false, ghostWeights, 0.8, generator) });
+            won += PlayGame(starts.front(), *MakePacman("nearest_food"), ghosts, 300).won ? 1 : 0;
+        }
+        return won;
+    };
+    EXPECT_LT(countWins(weights) + 20, countWins({}));
+}
+
+TEST(GhostTrainingTest, DoesNotDependOnTheNumberOfJobs)
+{
+    GhostTrainingSettings settings;
+    settings.pacmen = { "nearest_food", "tfd" };
+    settings.generations = 2;
+    settings.teams = 4;
+    settings.best = 2;
+    settings.games = 4;
+
+    const auto one = TrainGhosts({ MakeSmallWorld() }, settings);
+    settings.jobs = 4;
+    EXPECT_EQ(TrainGhosts({ MakeSmallWorld() }, settings), one);
+    settings.seed++;
+    EXPECT_NE(TrainGhosts({ MakeSmallWorld() }, settings), one);
+}
+
+TEST(GhostTrainingTest, RejectsWrongSettings)
+{
+    const std::vector<WorldState> starts { MakeSmallWorld() };
+    GhostTrainingSettings settings;
+    settings.games = 1;
+    settings.pacmen = { "nobody" };
+    EXPECT_THROW(TrainGhosts(starts, settings), std::invalid_argument);
+    settings.pacmen = {};
+    EXPECT_THROW(TrainGhosts(starts, settings), std::invalid_argument);
+    settings.pacmen = { "tfd" };
+    EXPECT_THROW(TrainGhosts({}, settings), std::invalid_argument);
+    settings.best = settings.teams + 1;
+    EXPECT_THROW(TrainGhosts(starts, settings), std::invalid_argument);
 }
 
 int main(int argc, char** argv)

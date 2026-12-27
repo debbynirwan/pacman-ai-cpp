@@ -1,0 +1,8 @@
+catches: 3.50238
+pacman_near: 9.45419
+pacman_far: 2.98373
+escape_space: -10.4949
+escape_food: -7.48682
+guards_food: 12.3459
+others_near: -4.93904
+risks_capsule: 1.33271

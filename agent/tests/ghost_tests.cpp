@@ -16,9 +16,11 @@
 #include "agent_utils.h"
 #include "ghost_factory.h"
 #include "hunting_ghost_impl.h"
+#include "learned_ghost_impl.h"
 #include <algorithm>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -53,6 +55,11 @@ Action HuntingAction(const WorldState& world, const Hunt hunt, const std::size_t
 Direction HuntingDirection(const WorldState& world, const Hunt hunt, const std::size_t id = 1)
 {
     return std::get<Direction>(HuntingAction(world, hunt, id));
+}
+
+double Get(const GhostFeatures& features, const GhostFeature feature)
+{
+    return features.at(static_cast<std::size_t>(feature));
 }
 
 }
@@ -223,6 +230,114 @@ TEST(GhostFactoryTest, MakesGhostsWithSettings)
     };
     EXPECT_EQ(countChasing("chase:skill=1"), 100);
     EXPECT_LT(countChasing("chase:skill=0"), 80);
+}
+
+TEST(GhostFactoryTest, PacmanDoesNotKnowAllGhosts)
+{
+    const auto maker = [](const std::size_t, std::mt19937& generator) {
+        return std::make_unique<HuntingGhostImpl>(false, Hunt::CHASE, generator);
+    };
+    RegisterGhosts("open", maker);
+    RegisterGhosts("secret", maker, Predictable::NO);
+
+    const auto has = [](const std::vector<std::string>& names, const std::string& name) {
+        return std::count(names.begin(), names.end(), name) == 1;
+    };
+    EXPECT_TRUE(has(GhostNames(), "open"));
+    EXPECT_TRUE(has(GhostNames(), "secret"));
+    EXPECT_TRUE(has(PredictableGhostNames(), "open"));
+    EXPECT_FALSE(has(PredictableGhostNames(), "secret"));
+}
+
+TEST(LearnedGhostTest, DescribesMoves)
+{
+    const auto world = MakeWorld("%%%%%%%%%\n%.P  G .%\n%%%%%%%%%\n");
+    Maze maze;
+    const auto near = DescribeGhostMove(world, 1, Direction::WEST, maze);
+    const auto far = DescribeGhostMove(world, 1, Direction::EAST, maze);
+
+    EXPECT_EQ(Get(near, GhostFeature::PACMAN_NEAR), 1.0 / 3.0);
+    EXPECT_EQ(Get(far, GhostFeature::PACMAN_NEAR), 1.0 / 5.0);
+    EXPECT_EQ(Get(near, GhostFeature::PACMAN_FAR), 0.1);
+    EXPECT_EQ(Get(near, GhostFeature::CATCHES), 0.0);
+    EXPECT_EQ(Get(near, GhostFeature::OTHERS_NEAR), 0.0);
+    EXPECT_LT(Get(near, GhostFeature::ESCAPE_SPACE), Get(far, GhostFeature::ESCAPE_SPACE));
+
+    // Pac-man could go to the point next to the ghost, and then to the two points behind it.
+    EXPECT_EQ(Get(near, GhostFeature::ESCAPE_SPACE), 2.0 / 40.0);
+    EXPECT_EQ(Get(near, GhostFeature::ESCAPE_FOOD), 1.0 / 10.0);
+    EXPECT_EQ(Get(near, GhostFeature::GUARDS_FOOD), 1.0 / 4.0);
+    EXPECT_EQ(Get(near, GhostFeature::RISKS_CAPSULE), 0.0);
+
+    const auto next = MakeWorld("%%%%%%%%%\n%oPG G .%\n%%%%%%%%%\n");
+    const auto catches = DescribeGhostMove(next, 1, Direction::WEST, maze);
+    EXPECT_EQ(Get(catches, GhostFeature::CATCHES), 1.0);
+    EXPECT_EQ(Get(catches, GhostFeature::PACMAN_NEAR), 1.0);
+    EXPECT_EQ(Get(catches, GhostFeature::OTHERS_NEAR), 1.0 / 4.0);
+    EXPECT_EQ(Get(catches, GhostFeature::RISKS_CAPSULE), 1.0 / 2.0);
+}
+
+TEST(LearnedGhostTest, FollowsItsWeights)
+{
+    auto world = MakeWorld("%%%%%%%%%\n%.P  G .%\n%%%%%%%%%\n");
+    GhostWeights weights {};
+    auto& far = weights.at(static_cast<std::size_t>(GhostFeature::PACMAN_FAR));
+    const auto choose = [&](const double skill, const std::mt19937::result_type seed) {
+        std::mt19937 generator(seed);
+        return LearnedGhostImpl(false, weights, skill, generator).GetAction(world, 1);
+    };
+
+    for (std::mt19937::result_type seed = 0; seed < 20; seed++) {
+        far = -1.0;
+        EXPECT_EQ(choose(1.0, seed), Action(Direction::WEST));
+        far = 1.0;
+        EXPECT_EQ(choose(1.0, seed), Action(Direction::EAST));
+    }
+
+    // It runs away while it is scared, whatever it has learned.
+    far = -1.0;
+    world.ghosts.at(1).status = AgentStatus::SCARED;
+    EXPECT_EQ(choose(1.0, 1), Action(Direction::EAST));
+
+    world.ghosts.at(1).status = AgentStatus::NORMAL;
+    int west = 0;
+    for (std::mt19937::result_type seed = 0; seed < 200; seed++)
+        west += choose(0.0, seed) == Action(Direction::WEST) ? 1 : 0;
+    EXPECT_GT(west, 60);
+    EXPECT_LT(west, 140);
+}
+
+TEST(LearnedGhostTest, ReadsWhatItHasLearned)
+{
+    GhostWeights weights {};
+    weights.at(3) = -1.5;
+    std::stringstream stream;
+    WriteGhostWeights(stream, weights);
+    EXPECT_NE(stream.str().find("escape_space: -1.5"), std::string::npos);
+    EXPECT_EQ(ReadGhostWeights(stream), weights);
+
+    std::istringstream incomplete("catches: 1");
+    EXPECT_THROW(ReadGhostWeights(incomplete), std::invalid_argument);
+}
+
+TEST(LearnedGhostTest, CanBeChosenByName)
+{
+    const std::string fileName = "generated_ghost_weights.txt";
+    std::ofstream file(fileName);
+    WriteGhostWeights(file, {});
+    file.close();
+    RegisterLearnedGhosts(fileName);
+
+    const auto world = MakeRing();
+    std::mt19937 generator(1);
+    EXPECT_EQ(GhostActions(MakeGhosts("learned", world, generator), world).size(), 2);
+    EXPECT_NO_THROW(MakeGhosts("learned:skill=1,weights=" + fileName, world, generator));
+    EXPECT_THROW(MakeGhosts("learned:skill=2", world, generator), std::invalid_argument);
+    EXPECT_THROW(MakeGhosts("learned:weights=none.txt", world, generator), std::invalid_argument);
+    EXPECT_THROW(MakeGhosts("learned:ambush_distance=2", world, generator), std::invalid_argument);
+
+    const auto names = PredictableGhostNames();
+    EXPECT_EQ(std::count(names.begin(), names.end(), "learned"), 0);
 }
 
 int main(int argc, char** argv)
