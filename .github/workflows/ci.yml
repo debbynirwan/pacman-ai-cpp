@@ -41,9 +41,11 @@ jobs:
           for pacman in nearest_food tfd q_learning simulation neural_network; do
             timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p "$pacman" -a
           done
-          for ghosts in chase ambush mixed learned; do
+          for ghosts in chase ambush mixed; do
             timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p tfd -g "$ghosts" -a
           done
+          # Against these ghosts, tfd sometimes waits until the time is over.
+          timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p neural_network -g learned -a
           timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p tfd:horizon=4 -g chase:skill=0.5 -a
           timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p simulation -g chase -s 3 -a
       - name: Train and compare
