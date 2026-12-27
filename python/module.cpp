@@ -36,6 +36,7 @@
 #include "game.h"
 #include "game_batch.h"
 #include "ghost_factory.h"
+#include "ghost_memory.h"
 #include "pacman_factory.h"
 #include "simulation_pacman_impl.h"
 #include "visible_world.h"
@@ -169,6 +170,28 @@ private:
     std::size_t m_game { 0 };   // The game it is playing
 };
 
+// What Pac-man remembers while a game goes on
+class Memory {
+public:
+    // Call it once after each move.
+    std::vector<float> View(const Game& game)
+    {
+        const auto visible = VisibleWorld(game.World());
+        if (m_game != game.Id()) {
+            m_memory.Start(visible);
+            m_game = game.Id();
+        }
+        m_memory.Update(visible);
+
+        return DescribeMemory(visible, m_memory, m_maze);
+    }
+
+private:
+    GhostMemory m_memory;
+    Maze m_maze;
+    std::size_t m_game { 0 };
+};
+
 }
 
 PYBIND11_MODULE(_core, m)
@@ -201,8 +224,12 @@ PYBIND11_MODULE(_core, m)
         .def("__deepcopy__", [](const Game& g, const py::dict&) { return g.Copy(std::nullopt); })
         .def("observation", &Observation)
         .def("action_mask", [](const Game& g) { return ToArray(g.ActionMask()); })
-        .def("view", [](const Game& g) { return ToArray(g.View()); },
-             "What the neural_network Pac-man sees, see agent/pacman_view.h")
+        .def_property_readonly("sight", [](const Game& g) { return g.World().config.sight; },
+                               "How many steps far Pac-man sees ghosts, or None if it sees all")
+        .def("view", [](const Game& g, const bool seeAll) { return ToArray(g.View(seeAll)); },
+             py::kw_only(), py::arg("see_all") = false,
+             "What the neural_network Pac-man sees, see agent/pacman_view.h. see_all also shows it\n"
+             "the ghosts that are too far away.")
         .def("__str__", &Game::Text)
         .def_property_readonly("width", [](const Game& g) { return g.World().layout.Width(); })
         .def_property_readonly("height", [](const Game& g) { return g.World().layout.Height(); })
@@ -257,6 +284,13 @@ PYBIND11_MODULE(_core, m)
         .def("advantages", &BuiltInPacman::Advantages,
              "How much better each action seemed than the one it usually takes, the last time it\n"
              "acted. Only the simulation Pac-man knows this.");
+
+    py::class_<Memory>(m, "Memory")
+        .def(py::init<>())
+        .def("view", [](Memory& memory, const Game& game) { return ToArray(memory.View(game)); },
+             py::arg("game"),
+             "What the memory Pac-man sees and remembers, see agent/ghost_memory.h. Call it once\n"
+             "after each move, also before the first one.");
 
     m.def("pacman_names", &PacmanNames);
     m.def("ghost_names", &GhostNames);

@@ -83,7 +83,8 @@ void RegisterPacman(const std::string& name, const PacmanMakerWithSettings& make
         throw std::invalid_argument("Pac-man name is not valid or already used: " + name);
 }
 
-void RegisterTrainedPacmen(const std::string& weightsFile, const std::string& networkFile)
+void RegisterTrainedPacmen(const std::string& weightsFile, const std::string& networkFile,
+                           const std::string& memoryNetworkFile)
 {
     RegisterPacman("q_learning", [weightsFile](AgentSettings& settings) {
         auto fileName = weightsFile;
@@ -93,7 +94,14 @@ void RegisterTrainedPacmen(const std::string& weightsFile, const std::string& ne
     RegisterPacman("neural_network", [networkFile](AgentSettings& settings) {
         auto fileName = networkFile;
         settings.Read("network", fileName);
-        return std::make_unique<NeuralNetworkPacmanImpl>(true, LoadNeuralNetwork(fileName));
+        return std::make_unique<NeuralNetworkPacmanImpl>(
+            true, LoadNeuralNetwork(fileName, ViewSize));
+    });
+    RegisterPacman("memory", [memoryNetworkFile](AgentSettings& settings) {
+        auto fileName = memoryNetworkFile;
+        settings.Read("network", fileName);
+        return std::make_unique<MemoryPacmanImpl>(true,
+                                                  LoadNeuralNetwork(fileName, MemoryViewSize));
     });
 }
 

@@ -10,6 +10,7 @@ target_sources(agent
     PRIVATE agent_settings.cpp
             agent_utils.cpp
             ghost_factory.cpp
+            ghost_memory.cpp
             hunting_ghost_impl.cpp
             learned_ghost_impl.cpp
             nearest_food_pacman_impl.cpp

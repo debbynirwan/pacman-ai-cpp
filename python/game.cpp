@@ -138,7 +138,10 @@ std::size_t Game::ObservationSize() const
     return PLANE_COUNT * m_world.layout.Width() * m_world.layout.Height();
 }
 
-std::vector<float> Game::View() const { return DescribeView(VisibleWorld(m_world), *m_maze); }
+std::vector<float> Game::View(const bool seeAll) const
+{
+    return DescribeView(seeAll ? m_world : VisibleWorld(m_world), *m_maze);
+}
 
 std::string Game::Text() const
 {

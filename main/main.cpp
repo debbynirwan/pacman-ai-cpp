@@ -146,7 +146,8 @@ try {
 
     // Call RegisterPacman() and RegisterGhosts() here to add your own Pac-man and ghosts.
     RegisterTrainedPacmen(options.weightsFileName,
-                          DefaultFile("configs/neural_network.bin").toStdString());
+                          DefaultFile("configs/neural_network.bin").toStdString(),
+                          DefaultFile("configs/memory_network.bin").toStdString());
     RegisterLearnedGhosts(DefaultFile("configs/ghost_weights.txt").toStdString());
 
     spdlog::info("Starting pacman-ai-cpp. Pacman Agent is {}, ghosts are {}", options.pacmanName,

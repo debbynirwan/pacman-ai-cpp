@@ -57,13 +57,14 @@ Without Qt and spdlog, you can still build the command line tools to [train](#tr
 To also run clang-tidy and treat its warnings as errors, execute ```cmake -DENABLE_CLANG_TIDY=ON ..``` instead.
 
 # Examples
-This framework comes with six Pac-men:
+This framework comes with seven Pac-men:
 * `random`, see [random_pacman_impl.cpp](agent/random_pacman_impl.cpp). It simply checks the state of the world, get possible actions (not blocked by walls) and randomly chooses one.
 * `nearest_food`, see [nearest_food_pacman_impl.cpp](agent/nearest_food_pacman_impl.cpp). It searches for the nearest food and keeps away from ghosts.
 * `tfd`, see [tfd_pacman_impl.cpp](agent/tfd_pacman_impl.cpp). It plans its next moves with the hierarchical planner [tfd_cpp](https://github.com/debbynirwan/tfd_cpp).
 * `q_learning`, see [q_learning_pacman_impl.cpp](agent/q_learning_pacman_impl.cpp). It has learned what to do by playing many games, which is called reinforcement learning.
 * `simulation`, see [simulation_pacman_impl.cpp](agent/simulation_pacman_impl.cpp). It simulates what could happen after each move, and makes the one that works out best.
 * `neural_network`, see [neural_network_pacman_impl.cpp](agent/neural_network_pacman_impl.cpp). It has learned from `simulation` which moves are good, but does not need to simulate anything while it plays.
+* `memory`, see [ghost_memory.cpp](agent/ghost_memory.cpp). It is a neural network that also remembers the ghosts it no longer sees, for games with [limited sight](#limited-sight).
 
 ## Ghosts
 Choose who to play against with `-g`:
@@ -85,33 +86,34 @@ Usually Pac-man sees all ghosts. To make the game harder, let it only see those 
 
 Here it sees ghosts that are at most 3 steps away. It cannot look through walls, so only the way there counts. Pac-man always knows the map, the food and the capsules, and the ghosts always see Pac-man. The display shows ghosts that Pac-man does not see in pale colors. You can also set `sight` in [configs.yaml](configs/configs.yaml), or use `-v 3` with `compare` and `sight=3` in Python.
 
-This is how many games they won on average on all six maps against `mixed` ghosts, with 200 games on each map (40 for `simulation`, so its results can be wrong by 6%):
+This is how many games they won on average on all six maps against `mixed` ghosts, with 200 games on each map. The results can be wrong by 3%, or 4% if they are only about the test maps:
 
-| Sight | `simulation` | `neural_network` | `tfd` | `q_learning` | `nearest_food` |
-|---|---|---|---|---|---|
-| all ghosts | 69.6% | 51.3% | 40.4% | 34.6% | 28.3% |
-| 5 steps | 72.1% | 49.0% | 41.5% | 33.2% | 28.4% |
-| 3 steps | 65.8% | 41.9% | 38.5% | 33.2% | 27.8% |
-| 1 step | 40.0% | 27.3% | 15.3% | 19.5% | 11.7% |
+| Sight | `memory` | `simulation` | `neural_network` | `tfd` | `q_learning` | `nearest_food` |
+|---|---|---|---|---|---|---|
+| all ghosts | 59.0% | 74.7% | 50.4% | 41.3% | 33.7% | 27.2% |
+| 5 steps | 56.9% | 67.6% | 49.6% | 41.5% | 31.6% | 27.4% |
+| 3 steps | 55.7% | 62.0% | 42.2% | 38.8% | 32.2% | 26.5% |
+| 1 step | 42.9% | 37.3% | 26.3% | 16.5% | 17.8% | 11.4% |
+| 1 step, only the three test maps | 20.5% | 26.8% | 4.7% | 2.8% | 5.2% | 3.0% |
 
-Ghosts that are far away hardly matter, so the game only gets harder if Pac-man sees 3 steps or less. `simulation` is the only one that remembers ghosts that it no longer sees.
+Only `simulation` and `memory` remember ghosts that they no longer see, so they lose the least when Pac-man sees almost nothing. `memory` is the best one if it sees a single step, and needs about 0.1 ms for a move instead of several. But it owes this to the maps it was trained on: there it wins 65% of these games and `simulation` 48%. On the test maps, `simulation` is better with every sight.
 
 ## Which Pac-man is the best?
 This is how many simulated games they won on average on all six maps, with 1,000 games for each map and kind of ghosts (200 for `simulation`, because it thinks longer):
 
-| Ghosts | `simulation` | `neural_network` | `tfd` | `q_learning` | `nearest_food` |
-|---|---|---|---|---|---|
-| `random` | 97.7% | 95.9% | 93.2% | 93.3% | 84.1% |
-| `chase` | 78.8% | 51.2% | 41.1% | 36.4% | 28.5% |
-| `ambush` | 69.9% | 44.3% | 38.5% | 38.4% | 29.1% |
-| `mixed` | 73.0% | 52.6% | 40.7% | 34.4% | 27.9% |
-| `learned` | 40.2% | 15.2% | 23.2% | 22.0% | 8.7% |
-| all, on the three test maps | 65.9% | 40.5% | 43.5% | 39.2% | 30.9% |
-| Time for a move | 3 ms | 0.05 ms | 0.12 ms | 0.01 ms | 0.003 ms |
+| Ghosts | `simulation` | `memory` | `neural_network` | `tfd` | `q_learning` | `nearest_food` |
+|---|---|---|---|---|---|---|
+| `random` | 97.7% | 96.5% | 95.9% | 93.2% | 93.3% | 84.1% |
+| `chase` | 78.8% | 62.2% | 51.2% | 41.1% | 36.4% | 28.5% |
+| `ambush` | 69.9% | 57.0% | 44.3% | 38.5% | 38.4% | 29.1% |
+| `mixed` | 73.0% | 60.1% | 52.6% | 40.7% | 34.4% | 27.9% |
+| `learned` | 40.2% | 28.6% | 15.2% | 23.2% | 22.0% | 8.7% |
+| all, on the three test maps | 65.9% | 42.2% | 40.5% | 43.5% | 39.2% | 30.9% |
+| Time for a move | 3 ms | 0.05 ms | 0.05 ms | 0.12 ms | 0.01 ms | 0.003 ms |
 
-`simulation` is the only one that finds out how the ghosts move, except for `learned` ones, but it also thinks the longest. `neural_network` was trained on random mazes and on the maps that are not for tests, against all ghosts but `learned`. `q_learning` was trained only on [medium_5_ghosts.lay](layout_files/medium_5_ghosts.lay) against random ghosts, and `tfd` expects that ghosts move randomly.
+`simulation` is the only one that finds out how the ghosts move, except for `learned` ones, but it also thinks the longest. `neural_network` and `memory` were trained on random mazes and on the maps that are not for tests, against all ghosts but `learned`. `q_learning` was trained only on [medium_5_ghosts.lay](layout_files/medium_5_ghosts.lay) against random ghosts, and `tfd` expects that ghosts move randomly.
 
-On average, the `learned` ghosts are by far the hardest. They were trained on the three maps that are not for tests, against all of these Pac-men except `simulation`. On two of the test maps, [rooms_4_ghosts.lay](layout_files/test/rooms_4_ghosts.lay) and [tight_3_ghosts.lay](layout_files/test/tight_3_ghosts.lay), only `neural_network` has ever won against them, once in 1,000 games. But on the open one, [open_4_ghosts.lay](layout_files/test/open_4_ghosts.lay), `tfd` and `q_learning` win about 80% of the games, which is more than against `chase`. Can your Pac-man do better?
+On average, the `learned` ghosts are by far the hardest. They were trained on the three maps that are not for tests, against all of these Pac-men except `simulation` and `memory`. On two of the test maps, [rooms_4_ghosts.lay](layout_files/test/rooms_4_ghosts.lay) and [tight_3_ghosts.lay](layout_files/test/tight_3_ghosts.lay), only `memory` and `neural_network` have ever won against them, in about 2% of the games at most. But on the open one, [open_4_ghosts.lay](layout_files/test/open_4_ghosts.lay), `tfd` and `q_learning` win about 80% of the games, which is more than against `chase`. Can your Pac-man do better?
 
 To execute an example after building it, you can simply execute this in the build directory:
 
@@ -129,7 +131,7 @@ Pac-men and ghosts can have settings. Write them after the name, wherever you ca
 | `simulation` | `simulations`, `horizon`, `futures`, `certainty`, `risk_per_food`, `samples`, `guesses`, `seed`, see [simulation_pacman_impl.h](agent/simulation_pacman_impl.h) |
 | `tfd` | `horizon`, `risk_discount`, `max_tried_moves`, `danger_distance`, see [tfd_pacman_impl.h](agent/tfd_pacman_impl.h) |
 | `q_learning` | `weights`, which is the file with what it has learned |
-| `neural_network` | `network`, which is the file with the neural network |
+| `neural_network`, `memory` | `network`, which is the file with the neural network |
 | `chase`, `ambush`, `mixed` | `skill`, `ambush_distance`, see [hunting_ghost_impl.h](agent/hunting_ghost_impl.h) |
 | `learned` | `skill`, and `weights`, which is the file with what they have learned |
 
@@ -198,6 +200,31 @@ You need Python and [PyTorch](https://pytorch.org/) for training, but not for pl
     ./main/pacman -l ./layout_files/medium_5_ghosts.lay -p neural_network:network=my_network.bin
 
 It takes 40 minutes, or as long as you tell it with `--minutes`. To train on your own ideas, change what the network sees in [pacman_view.cpp](agent/pacman_view.cpp), or what it learns from in the training script.
+
+## How the `memory` Pac-man works
+With [limited sight](#limited-sight), `neural_network` forgets a ghost as soon as it is out of sight, and may walk right back into it. `memory` keeps track of where the ghost could be:
+
+1. When it no longer sees a ghost, it knows where the ghost was. After each move, the ghost could be one step further in every direction, so this place becomes a cloud of possible places, each with a probability.
+2. The ghost cannot be where Pac-man would see it, so these places are removed.
+3. It also counts how often each ghost came towards Pac-man when it had the choice. The cloud of a ghost that hunts moves towards Pac-man, too.
+4. It remembers which ghosts are scared, and that ghosts which were eaten start again from their first place.
+
+The neural network sees all that `neural_network` sees, and four more pictures: how likely a hidden ghost is at each point, how likely Pac-man gets there first, where hunting ghosts are, and where hidden scared ghosts are. See [ghost_memory.h](agent/ghost_memory.h) for the details.
+
+It was trained in two steps, on the same maps as `neural_network`, so also not on the test maps:
+
+1. It learns from a teacher that sees more, see [train_memory_network.py](python/training/train_memory_network.py). The teacher is `neural_network`, which sees all ghosts during the training. The new network only sees the near ones, and has to find out from its memory what the teacher would do.
+2. It learns from its own wins and losses, see [improve_memory_network.py](python/training/improve_memory_network.py). Its teacher always knew where the ghosts are, so it could not show how careful to be if you do not know it. Now nobody tells Pac-man what to do. It plays millions of moves, and makes those more likely after which the game went better than expected. This is called proximal policy optimization (PPO).
+
+### Train it yourself
+Both steps take 90 minutes together, and then you can watch the result:
+
+    pip install ".[training]"
+    python python/training/train_memory_network.py configs/neural_network.bin first.bin
+    python python/training/improve_memory_network.py first.bin my_memory.bin
+    ./main/pacman -l ./layout_files/medium_5_ghosts.lay -g mixed -s 3 -p memory:network=my_memory.bin
+
+The second step does not need a teacher. To let Pac-man also practice against other ghosts, such as `learned`, add them to `GHOSTS` in [train_neural_network.py](python/training/train_neural_network.py) before you start it.
 
 ## How the `learned` ghosts work
 Like `q_learning`, a ghost describes each move with a few numbers, and makes the move for which the sum of these numbers, each multiplied by a weight, is the highest. Some of them are about the ghost itself, such as how near Pac-man is. Others are about the whole team: how much space all ghosts together leave to Pac-man, how much food is there, and how near the next ghost is. See [learned_ghost_impl.h](agent/learned_ghost_impl.h) for all of them.
@@ -347,7 +374,7 @@ The ghosts of a copy make the same random choices as those of the real game woul
     pip install ".[examples]"
     python python/examples/train_ppo.py
 
-To play your own games step by step, or to ask a built-in Pac-man what it would do, use `Game` and `Pacman`. `game.view()` returns what the `neural_network` Pac-man sees, and `pacman.advantages()` tells how good each move seemed to `simulation`:
+To play your own games step by step, or to ask a built-in Pac-man what it would do, use `Game` and `Pacman`. `game.view()` returns what the `neural_network` Pac-man sees, `Memory` also remembers hidden ghosts like the `memory` Pac-man, and `pacman.advantages()` tells how good each move seemed to `simulation`:
 
     from pacman_ai import Game, Pacman
 
@@ -355,6 +382,8 @@ To play your own games step by step, or to ask a built-in Pac-man what it would 
     pacman = Pacman("tfd")
     while not game.over:
         game.step(pacman.act(game))
+
+With limited sight, use one `Memory` for each game, and call `memory.view(game)` once after every move. To train with a teacher that knows more than your agent, `game.view(see_all=True)` also shows the hidden ghosts.
 
 ## Write your own layout
 A layout is a text file in which all rows have the same length. It must be surrounded by walls and have exactly one Pac-man:

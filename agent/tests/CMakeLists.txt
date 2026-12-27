@@ -100,3 +100,21 @@ target_link_libraries(visible_world_tests PRIVATE
 
 add_test(visible_world_tests visible_world_tests
          WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+
+add_executable(ghost_memory_tests
+               ghost_memory_tests.cpp)
+
+target_compile_definitions(ghost_memory_tests PRIVATE
+                           LAYOUT_DIRECTORY="${PROJECT_SOURCE_DIR}/layout_files")
+
+target_link_libraries(ghost_memory_tests PRIVATE
+                      GTest::GTest
+                      agent
+                      game
+                      layout
+                      utilities
+                      Threads::Threads)
+
+add_test(ghost_memory_tests ghost_memory_tests
+         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
