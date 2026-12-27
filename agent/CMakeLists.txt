@@ -12,7 +12,9 @@ target_sources(agent
             ghost_factory.cpp
             hunting_ghost_impl.cpp
             nearest_food_pacman_impl.cpp
+            neural_network_pacman_impl.cpp
             pacman_factory.cpp
+            pacman_view.cpp
             q_learning_pacman_impl.cpp
             random_ghost_impl.cpp
             random_pacman_impl.cpp

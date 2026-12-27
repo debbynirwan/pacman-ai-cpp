@@ -14,6 +14,7 @@ dependencies = ["gymnasium>=1.0", "numpy>=1.23"]
 [project.optional-dependencies]
 examples = ["stable-baselines3>=2.4"]
 test = ["pytest>=7"]
+training = ["torch>=2.2"]
 
 [project.urls]
 Repository = "https://github.com/debbynirwan/pacman-ai-cpp"

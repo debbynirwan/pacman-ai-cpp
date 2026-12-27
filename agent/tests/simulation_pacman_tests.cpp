@@ -16,6 +16,7 @@
 #include "game_rules.h"
 #include "pacman_factory.h"
 #include "simulation_pacman_impl.h"
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -116,6 +117,29 @@ TEST(SimulationPacmanTest, SimulationsShowTraps)
 
     EXPECT_EQ(SimulationAction(world, WithSimulations(0)), Action(Direction::EAST));
     EXPECT_EQ(SimulationAction(world), Action(Direction::SOUTH));
+}
+
+TEST(SimulationPacmanTest, RatesAllMoves)
+{
+    // The ghost catches Pac-man if it goes east. There are walls above and below it.
+    const auto world = MakeWorld("%%%%%%%%%%%\n%.    PG .%\n%     %%%%%\n%%%%%%%%%%%\n");
+    SimulationPacmanImpl pacman(true);
+    pacman.StartGame(world, 0, {});
+    EXPECT_TRUE(pacman.Advantages().empty());
+
+    const auto best = pacman.GetAction(world, 0);
+    const auto& advantages = pacman.Advantages();
+    const auto advantageOf = [&](const Action& action) {
+        const auto found = std::find_if(advantages.begin(), advantages.end(),
+                                        [&](const auto& other) { return other.first == action; });
+        return found == advantages.end() ? 100.0 : found->second;
+    };
+
+    EXPECT_EQ(best, Action(Direction::WEST));
+    EXPECT_EQ(advantages.size(), 3);
+    EXPECT_EQ(advantageOf(Direction::WEST), 0.0);
+    EXPECT_LT(advantageOf(Direction::EAST), -0.9);
+    EXPECT_LT(advantageOf(Stop {}), 0.5);
 }
 
 TEST(SimulationPacmanTest, WinsMoreOftenWithSimulations)

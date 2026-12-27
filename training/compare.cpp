@@ -20,7 +20,6 @@
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
-#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -33,7 +32,6 @@
 #include "game_config.h"
 #include "ghost_factory.h"
 #include "pacman_factory.h"
-#include "q_learning_pacman_impl.h"
 
 namespace {
 
@@ -151,11 +149,7 @@ try {
     pacmen.erase(pacmen.begin());
 
     // Call RegisterPacman() and RegisterGhosts() here to add your own Pac-man and ghosts.
-    RegisterPacman("q_learning", [&weightsFile](AgentSettings& agentSettings) {
-        auto fileName = weightsFile;
-        agentSettings.Read("weights", fileName);
-        return std::make_unique<QLearningPacmanImpl>(true, LoadWeights(fileName));
-    });
+    RegisterTrainedPacmen(weightsFile, "configs/neural_network.bin");
 
     if (ghostNames.empty())
         ghostNames = GhostNames();

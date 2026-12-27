@@ -90,14 +90,18 @@ double Blocked(const Point& pacman, const std::vector<Point>& ghosts, const Layo
 
 // The share of space that Pac-man does not have to escape. Pac-man only gets to points that it
 // reaches before any ghost.
-double Trapped(const Point& pacman, const std::vector<Point>& ghosts, const Layout& layout)
+double Trapped(const Point& pacman, const std::vector<Point>& ghosts, const Layout& layout,
+               Maze& maze)
 {
     if (ghosts.empty())
         return 0.0;
 
-    const Distances fromGhosts(ghosts, layout);
     const Distances escapes({ pacman }, layout, [&](const Point& point, const int distance) {
-        return distance == 0 || (distance <= EscapeDistance && distance < fromGhosts.To(point));
+        return distance == 0
+            || (distance <= EscapeDistance
+                && std::all_of(ghosts.begin(), ghosts.end(), [&](const Point& ghost) {
+                       return distance < maze.From(ghost).To(point);
+                   }));
     });
 
     return std::max(0.0, 1.0 - static_cast<double>(escapes.Reached().size() - 1) / EnoughSpace);
@@ -105,7 +109,7 @@ double Trapped(const Point& pacman, const std::vector<Point>& ghosts, const Layo
 
 }
 
-Features DescribeMove(const WorldState& worldState, const Action& action)
+Features DescribeMove(const WorldState& worldState, const Action& action, Maze& maze)
 {
     Features features {};
     const auto set = [&features](const Feature feature, const double value) {
@@ -128,7 +132,8 @@ Features DescribeMove(const WorldState& worldState, const Action& action)
     set(Feature::EATS_CAPSULE, next.capsules.size() < worldState.capsules.size() ? 1.0 : 0.0);
     set(Feature::STOPS, std::holds_alternative<Stop>(action) ? 1.0 : 0.0);
 
-    const Distances distances({ pacman }, layout);
+    maze.Use(layout);
+    const auto& distances = maze.From(pacman);
     set(Feature::FOOD_NEAR, Nearness(DistanceToFood(next, distances)));
 
     std::vector<Point> dangerous;
@@ -155,7 +160,7 @@ Features DescribeMove(const WorldState& worldState, const Action& action)
         });
     set(Feature::EATS_GHOST, static_cast<double>(eaten));
     set(Feature::BLOCKED, Blocked(pacman, dangerous, layout));
-    set(Feature::TRAPPED, Trapped(pacman, dangerous, layout));
+    set(Feature::TRAPPED, Trapped(pacman, dangerous, layout, maze));
 
     if (nearestDanger <= DangerDistance) {
         int nearestCapsule = Distances::Unreachable;
@@ -165,6 +170,13 @@ Features DescribeMove(const WorldState& worldState, const Action& action)
     }
 
     return features;
+}
+
+Features DescribeMove(const WorldState& worldState, const Action& action)
+{
+    Maze maze;
+
+    return DescribeMove(worldState, action, maze);
 }
 
 double Value(const Features& features, const Weights& weights)
@@ -230,11 +242,11 @@ std::variant<Direction, Stop> QLearningPacmanImpl::GetAction(const WorldState& w
                                                              const std::size_t /*id*/)
 {
     Action best = Stop {};
-    double bestValue = Value(DescribeMove(worldState, best), m_weights);
+    double bestValue = Value(DescribeMove(worldState, best, m_maze), m_weights);
 
     for (const auto& direction :
          get_possible_actions(worldState.pacman.point, worldState.layout.Walls())) {
-        const double value = Value(DescribeMove(worldState, direction), m_weights);
+        const double value = Value(DescribeMove(worldState, direction, m_maze), m_weights);
         if (value > bestValue) {
             best = direction;
             bestValue = value;

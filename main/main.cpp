@@ -17,14 +17,12 @@
 #include <cstdlib>
 #include <exception>
 #include <iostream>
-#include <memory>
 #include <stdexcept>
 #include <string>
 
 #include "ghost_factory.h"
 #include "options.h"
 #include "pacman_factory.h"
-#include "q_learning_pacman_impl.h"
 #include "sim_manager.h"
 
 #include "spdlog/spdlog.h"
@@ -133,11 +131,8 @@ try {
     auto options = GetOptions(app);
 
     // Call RegisterPacman() and RegisterGhosts() here to add your own Pac-man and ghosts.
-    RegisterPacman("q_learning", [&options](AgentSettings& settings) {
-        auto fileName = options.weightsFileName;
-        settings.Read("weights", fileName);
-        return std::make_unique<QLearningPacmanImpl>(true, LoadWeights(fileName));
-    });
+    RegisterTrainedPacmen(options.weightsFileName,
+                          DefaultFile("configs/neural_network.bin").toStdString());
 
     spdlog::info("Starting pacman-ai-cpp. Pacman Agent is {}, ghosts are {}", options.pacmanName,
                  options.ghostsName);

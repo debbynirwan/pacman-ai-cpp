@@ -20,6 +20,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "agent_impl.h"
@@ -77,6 +78,10 @@ public:
     std::variant<Direction, Stop> GetAction(const WorldState& worldState,
                                             const std::size_t id) override;
 
+    // How much better or worse each possible move was than the usual one, the last time it chose a
+    // move. The usual move has 0.
+    const std::vector<std::pair<Action, double>>& Advantages() const { return m_advantages; }
+
     // What it thinks about each ghost
     const std::map<std::size_t, Belief>& Beliefs() const { return m_beliefs; }
 
@@ -112,6 +117,7 @@ private:
     std::mt19937 m_ghostGenerator;   // Used by the simulated ghosts
     std::map<std::string, Ghosts> m_ghosts;
     std::map<std::size_t, Belief> m_beliefs;
+    std::vector<std::pair<Action, double>> m_advantages;
     TimeLimit m_timeLimit;
     std::optional<WorldState> m_previous;   // The last state it has seen
     Maze m_maze;
