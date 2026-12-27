@@ -18,7 +18,9 @@
 
 #include "names.h"
 #include "nearest_food_pacman_impl.h"
+#include "neural_network_pacman_impl.h"
 #include "pacman_factory.h"
+#include "q_learning_pacman_impl.h"
 #include "random_pacman_impl.h"
 #include "simulation_pacman_impl.h"
 #include "tfd_pacman_impl.h"
@@ -78,6 +80,20 @@ void RegisterPacman(const std::string& name, const PacmanMakerWithSettings& make
 {
     if (!IsValidName(name) || !Makers().insert({ ToLower(name), maker }).second)
         throw std::invalid_argument("Pac-man name is not valid or already used: " + name);
+}
+
+void RegisterTrainedPacmen(const std::string& weightsFile, const std::string& networkFile)
+{
+    RegisterPacman("q_learning", [weightsFile](AgentSettings& settings) {
+        auto fileName = weightsFile;
+        settings.Read("weights", fileName);
+        return std::make_unique<QLearningPacmanImpl>(true, LoadWeights(fileName));
+    });
+    RegisterPacman("neural_network", [networkFile](AgentSettings& settings) {
+        auto fileName = networkFile;
+        settings.Read("network", fileName);
+        return std::make_unique<NeuralNetworkPacmanImpl>(true, LoadNeuralNetwork(fileName));
+    });
 }
 
 std::vector<std::string> PacmanNames()

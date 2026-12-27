@@ -18,6 +18,8 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <random>
@@ -30,20 +32,16 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
-#include "agent_utils.h"
 #include "benchmark.h"
 #include "game_rules.h"
 #include "ghost_factory.h"
 #include "pacman_factory.h"
-#include "q_learning_pacman_impl.h"
+#include "pacman_view.h"
+#include "simulation_pacman_impl.h"
 
 namespace py = pybind11;
 
 namespace {
-
-// Python knows actions by their position in this list.
-const std::array<Action, 5> Actions { Stop {}, Direction::NORTH, Direction::SOUTH, Direction::EAST,
-                                      Direction::WEST };
 
 // What an observation consists of. Each of them is a picture of the whole map.
 enum Plane : std::size_t { WALLS, FOOD, CAPSULES, PACMAN, GHOSTS, SCARED_GHOSTS, PLANE_COUNT };
@@ -83,13 +81,13 @@ public:
 
     void Step(const std::size_t action)
     {
-        if (action >= Actions.size())
+        if (action >= ActionCount)
             throw std::invalid_argument("an action must be from 0 to 4");
         if (m_world.gameState.Over())
             throw std::logic_error("the game is over, call reset() to play again");
 
         auto actions = GhostActions(m_ghosts, m_world);
-        actions[0] = Actions.at(action);
+        actions[0] = AllActions().at(action);
         Advance(m_world, actions);
         m_ticks++;
     }
@@ -129,17 +127,17 @@ public:
     // Which actions are not blocked by a wall. Pac-man can always stop.
     py::array_t<bool> ActionMask() const
     {
-        const auto directions
-            = get_possible_actions(m_world.pacman.point, m_world.layout.Walls());
-        py::array_t<bool> mask(static_cast<py::ssize_t>(Actions.size()));
-        auto values = mask.mutable_unchecked<1>();
-        for (std::size_t i = 0; i < Actions.size(); i++) {
-            const auto* direction = std::get_if<Direction>(&Actions.at(i));
-            values(static_cast<py::ssize_t>(i)) = direction == nullptr
-                || std::find(directions.begin(), directions.end(), *direction) != directions.end();
-        }
+        const auto possible = PossibleActions(m_world);
 
-        return mask;
+        return py::array_t<bool>(static_cast<py::ssize_t>(possible.size()), possible.data());
+    }
+
+    // What the neural network sees
+    py::array_t<float> View()
+    {
+        const auto view = DescribeView(m_world, m_maze);
+
+        return py::array_t<float>(static_cast<py::ssize_t>(view.size()), view.data());
     }
 
     // In the format of a layout file. Ghosts that are scared are shown as S.
@@ -186,6 +184,7 @@ private:
     std::string m_ghostsName;
     std::mt19937 m_generator;   // Used by the ghosts
     Ghosts m_ghosts;
+    Maze m_maze;
     std::size_t m_id { 0 };   // Every game has a different one.
     std::size_t m_ticks { 0 };
 };
@@ -217,7 +216,25 @@ public:
 
         const Action action = m_pacman->GetAction(game.World(), 0);
 
-        return std::distance(Actions.begin(), std::find(Actions.begin(), Actions.end(), action));
+        return std::distance(AllActions().begin(),
+                             std::find(AllActions().begin(), AllActions().end(), action));
+    }
+
+    // One number for each action. Actions that are impossible or were not compared are NaN.
+    py::array_t<double> Advantages() const
+    {
+        const auto* simulation = dynamic_cast<const SimulationPacmanImpl*>(m_pacman.get());
+        if (simulation == nullptr)
+            throw py::value_error("only the simulation Pac-man compares moves");
+
+        std::array<double, ActionCount> advantages {};
+        advantages.fill(std::numeric_limits<double>::quiet_NaN());
+        for (const auto& [action, advantage] : simulation->Advantages()) {
+            const auto position = std::find(AllActions().begin(), AllActions().end(), action);
+            advantages.at(std::distance(AllActions().begin(), position)) = advantage;
+        }
+
+        return py::array_t<double>(static_cast<py::ssize_t>(advantages.size()), advantages.data());
     }
 
 private:
@@ -252,6 +269,8 @@ PYBIND11_MODULE(_core, m)
         .def("step", &Game::Step, py::arg("action"), "Move Pac-man and all ghosts.")
         .def("observation", &Game::Observation)
         .def("action_mask", &Game::ActionMask)
+        .def("view", &Game::View,
+             "What the neural_network Pac-man sees, see agent/pacman_view.h")
         .def("__str__", &Game::Text)
         .def_property_readonly("width", [](const Game& g) { return g.World().layout.Width(); })
         .def_property_readonly("height", [](const Game& g) { return g.World().layout.Height(); })
@@ -273,7 +292,10 @@ PYBIND11_MODULE(_core, m)
              py::arg("time_limit") = py::none(),
              "Name and settings of a Pac-man, such as simulation:horizon=20, and how many seconds "
              "it may think about a move.")
-        .def("act", &BuiltInPacman::Act, py::arg("game"), "Which action it takes next");
+        .def("act", &BuiltInPacman::Act, py::arg("game"), "Which action it takes next")
+        .def("advantages", &BuiltInPacman::Advantages,
+             "How much better each action seemed than the one it usually takes, the last time it\n"
+             "acted. Only the simulation Pac-man knows this.");
 
     m.def("pacman_names", &PacmanNames);
     m.def("ghost_names", &GhostNames);
@@ -286,12 +308,6 @@ PYBIND11_MODULE(_core, m)
         py::arg("won"), py::arg("games"),
         "Where the real win rate is with a confidence of 95%");
 
-    // Only used by __init__.py, which knows where the default weights are.
-    m.def("_register_q_learning", [](const std::string& defaultWeights) {
-        RegisterPacman("q_learning", [defaultWeights](AgentSettings& settings) {
-            auto fileName = defaultWeights;
-            settings.Read("weights", fileName);
-            return std::make_unique<QLearningPacmanImpl>(true, LoadWeights(fileName));
-        });
-    });
+    // Only used by __init__.py, which knows where the files are.
+    m.def("_register_trained_pacmen", &RegisterTrainedPacmen);
 }

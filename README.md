@@ -57,12 +57,13 @@ Without Qt and spdlog, you can still build the command line tools to [train](#tr
 To also run clang-tidy and treat its warnings as errors, execute ```cmake -DENABLE_CLANG_TIDY=ON ..``` instead.
 
 # Examples
-This framework comes with five Pac-men:
+This framework comes with six Pac-men:
 * `random`, see [random_pacman_impl.cpp](agent/random_pacman_impl.cpp). It simply checks the state of the world, get possible actions (not blocked by walls) and randomly chooses one.
 * `nearest_food`, see [nearest_food_pacman_impl.cpp](agent/nearest_food_pacman_impl.cpp). It searches for the nearest food and keeps away from ghosts.
 * `tfd`, see [tfd_pacman_impl.cpp](agent/tfd_pacman_impl.cpp). It plans its next moves with the hierarchical planner [tfd_cpp](https://github.com/debbynirwan/tfd_cpp).
 * `q_learning`, see [q_learning_pacman_impl.cpp](agent/q_learning_pacman_impl.cpp). It has learned what to do by playing many games, which is called reinforcement learning.
 * `simulation`, see [simulation_pacman_impl.cpp](agent/simulation_pacman_impl.cpp). It simulates what could happen after each move, and makes the one that works out best.
+* `neural_network`, see [neural_network_pacman_impl.cpp](agent/neural_network_pacman_impl.cpp). It has learned from `simulation` which moves are good, but does not need to simulate anything while it plays.
 
 ## Ghosts
 Choose who to play against with `-g`:
@@ -79,14 +80,16 @@ The maps are in [layout_files](layout_files). Do not train on those in [layout_f
 ## Which Pac-man is the best?
 This is how many simulated games they won on average on all six maps, with 1,000 games for each map and kind of ghosts (200 for `simulation`, because it thinks longer):
 
-| Ghosts | `simulation` | `q_learning` | `tfd` | `nearest_food` |
-|---|---|---|---|---|
-| `random` | 97.7% | 93.3% | 93.2% | 84.1% |
-| `chase` | 78.8% | 36.4% | 41.1% | 28.5% |
-| `ambush` | 69.9% | 38.4% | 38.5% | 29.1% |
-| `mixed` | 73.0% | 34.4% | 40.7% | 27.9% |
+| Ghosts | `simulation` | `neural_network` | `tfd` | `q_learning` | `nearest_food` |
+|---|---|---|---|---|---|
+| `random` | 97.7% | 95.9% | 93.2% | 93.3% | 84.1% |
+| `chase` | 78.8% | 51.2% | 41.1% | 36.4% | 28.5% |
+| `ambush` | 69.9% | 44.3% | 38.5% | 38.4% | 29.1% |
+| `mixed` | 73.0% | 52.6% | 40.7% | 34.4% | 27.9% |
+| all, on the three test maps | 74.5% | 50.0% | 47.6% | 42.4% | 37.8% |
+| Time for a move | 3 ms | 0.05 ms | 0.12 ms | 0.01 ms | 0.003 ms |
 
-`simulation` is the only one that finds out how the ghosts move. `q_learning` was trained only on [medium_5_ghosts.lay](layout_files/medium_5_ghosts.lay) against random ghosts, and `tfd` expects that ghosts move randomly.
+`simulation` is the only one that finds out how the ghosts move, but it also thinks the longest. `neural_network` was trained on random mazes and on the maps that are not for tests, against all ghosts. `q_learning` was trained only on [medium_5_ghosts.lay](layout_files/medium_5_ghosts.lay) against random ghosts, and `tfd` expects that ghosts move randomly.
 
 To execute an example after building it, you can simply execute this in the build directory:
 
@@ -104,6 +107,7 @@ Pac-men and ghosts can have settings. Write them after the name, wherever you ca
 | `simulation` | `simulations`, `horizon`, `futures`, `certainty`, `risk_per_food`, `samples`, `seed`, see [simulation_pacman_impl.h](agent/simulation_pacman_impl.h) |
 | `tfd` | `horizon`, `risk_discount`, `max_tried_moves`, `danger_distance`, see [tfd_pacman_impl.h](agent/tfd_pacman_impl.h) |
 | `q_learning` | `weights`, which is the file with what it has learned |
+| `neural_network` | `network`, which is the file with the neural network |
 | `chase`, `ambush`, `mixed` | `skill`, `ambush_distance`, see [hunting_ghost_impl.h](agent/hunting_ghost_impl.h) |
 
 ## How the `tfd` Pac-man works
@@ -149,6 +153,26 @@ Before each move, it plays many short games against itself:
 To simulate ghosts, it has to know how they move. It knows all kinds of ghosts in [ghost_factory.h](agent/ghost_factory.h), including your own, but nobody tells it which of them it plays against. It finds out by watching them: after each move, it asks every kind what it would have done, and those that agree with what the ghost really did become more likely.
 
 It does not have to be trained. You can change how many games it simulates, how far it looks ahead and how careful it is with [settings](#settings). It expects that ghosts have their default settings.
+
+## How the `neural_network` Pac-man works
+`simulation` plays well, but needs some milliseconds for each move. `neural_network` has watched it, and learned to see at a glance what the simulations would show.
+
+It sees what is up to six steps away as seven pictures: walls, food, capsules, dangerous ghosts, scared ghosts, how near each point is, and how much earlier than the ghosts Pac-man gets there. Pac-man is always in the center of them. It also gets the numbers with which `q_learning` describes each move. See [pacman_view.h](agent/pacman_view.h) for the details. The network has two hidden layers with 512 and 256 neurons, and rates the five possible moves. Pac-man makes the one with the highest rating that is not blocked by a wall.
+
+This is how it was trained, see [train_neural_network.py](python/training/train_neural_network.py):
+
+1. Many games are played on random mazes and on the three maps in [layout_files](layout_files), but not on the test maps.
+2. For each move, `simulation` tells how good each possible move seems to be. It only simulates a few games for this. Its ratings are not exact then, but the network learns their average.
+3. The network plays most of these games itself. This way, it learns what to do after its own mistakes, which `simulation` rarely makes.
+
+### Train it yourself
+You need Python and [PyTorch](https://pytorch.org/) for training, but not for playing:
+
+    pip install ".[training]"
+    python python/training/train_neural_network.py my_network.bin
+    ./main/pacman -l ./layout_files/medium_5_ghosts.lay -p neural_network:network=my_network.bin
+
+It takes 40 minutes, or as long as you tell it with `--minutes`. To train on your own ideas, change what the network sees in [pacman_view.cpp](agent/pacman_view.cpp), or what it learns from in the training script.
 
 ## Compare Pac-men
 This plays 1,000 games with each Pac-man on every map against all kinds of ghosts, without a display:
@@ -241,7 +265,7 @@ Pac-man sees six pictures of the map: walls, food, capsules, itself, dangerous g
     pip install ".[examples]"
     python python/examples/train_ppo.py
 
-To play your own games step by step, or to ask a built-in Pac-man what it would do, use `Game` and `Pacman`:
+To play your own games step by step, or to ask a built-in Pac-man what it would do, use `Game` and `Pacman`. `game.view()` returns what the `neural_network` Pac-man sees, and `pacman.advantages()` tells how good each move seemed to `simulation`:
 
     from pacman_ai import Game, Pacman
 

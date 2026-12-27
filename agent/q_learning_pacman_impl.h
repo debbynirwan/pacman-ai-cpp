@@ -21,6 +21,7 @@
 #include <string>
 
 #include "agent_impl.h"
+#include "distances.h"
 
 // What Pac-man knows about a move. Every feature describes the world right after Pac-man has moved
 // and before the ghosts do. Where scared ghosts are is not one of them, because Pac-man lost more
@@ -48,7 +49,9 @@ constexpr std::size_t FeatureCount = static_cast<std::size_t>(Feature::COUNT);
 using Features = std::array<double, FeatureCount>;
 using Weights = std::array<double, FeatureCount>;
 
+// This is faster if you use the same maze again for other moves and states.
 Features DescribeMove(const WorldState& worldState, const Action& action);
+Features DescribeMove(const WorldState& worldState, const Action& action, Maze& maze);
 
 // How good Pac-man thinks a move is: the sum of all features multiplied by their weights
 double Value(const Features& features, const Weights& weights);
@@ -71,4 +74,5 @@ public:
 
 private:
     Weights m_weights;
+    Maze m_maze;
 };

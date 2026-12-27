@@ -66,3 +66,22 @@ target_link_libraries(simulation_pacman_tests PRIVATE
 
 add_test(simulation_pacman_tests simulation_pacman_tests
          WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+
+add_executable(neural_network_pacman_tests
+               neural_network_pacman_tests.cpp)
+
+target_compile_definitions(neural_network_pacman_tests PRIVATE
+                           CONFIG_DIRECTORY="${PROJECT_SOURCE_DIR}/configs"
+                           LAYOUT_DIRECTORY="${PROJECT_SOURCE_DIR}/layout_files")
+
+target_link_libraries(neural_network_pacman_tests PRIVATE
+                      GTest::GTest
+                      agent
+                      game
+                      layout
+                      utilities
+                      Threads::Threads)
+
+add_test(neural_network_pacman_tests neural_network_pacman_tests
+         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})

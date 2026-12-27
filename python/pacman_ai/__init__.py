@@ -34,7 +34,9 @@ __all__ = [
 ]
 
 _DIRECTORY = Path(__file__).parent
-_core._register_q_learning(str(_DIRECTORY / "q_learning_weights.txt"))
+_core._register_trained_pacmen(
+    str(_DIRECTORY / "q_learning_weights.txt"), str(_DIRECTORY / "neural_network.bin")
+)
 
 
 class Action(IntEnum):

@@ -184,6 +184,7 @@ std::variant<Direction, Stop> SimulationPacmanImpl::GetAction(const WorldState& 
 
     // Moves that cannot be better than the usual one are given up early, so that more simulations
     // are left for the others.
+    m_advantages = { { usual, 0.0 } };
     std::size_t simulations = 0;
     std::size_t compared = 0;
     while (!alternatives.empty() && simulations < m_settings.simulations && !deadline.Passed()) {
@@ -195,9 +196,15 @@ std::variant<Direction, Stop> SimulationPacmanImpl::GetAction(const WorldState& 
             const auto& advantage = alternative.advantage;
             return advantage.Value() + m_settings.certainty * advantage.StandardError() <= 0.0;
         };
-        alternatives.erase(std::remove_if(alternatives.begin(), alternatives.end(), isWorse),
-                           alternatives.end());
+        const auto worse
+            = std::stable_partition(alternatives.begin(), alternatives.end(),
+                                    [&](const auto& other) { return !isWorse(other); });
+        for (auto givenUp = worse; givenUp != alternatives.end(); ++givenUp)
+            m_advantages.emplace_back(givenUp->move, givenUp->advantage.Value());
+        alternatives.erase(worse, alternatives.end());
     }
+    for (const auto& [move, advantage] : alternatives)
+        m_advantages.emplace_back(move, advantage.Value());
 
     // The time was too short to find out if another move is better.
     if (compared < std::min(m_settings.futures, FewestFutures))

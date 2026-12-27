@@ -20,6 +20,7 @@ import pacman_ai
 import pytest
 from gymnasium.utils.env_checker import check_env
 from pacman_ai import Action, Game, Pacman, PacmanEnv, evaluate
+from pacman_ai.env import find_layout
 
 WALLS, FOOD, CAPSULES, PACMAN, GHOSTS, SCARED_GHOSTS = range(6)
 
@@ -124,6 +125,28 @@ def test_capsules_scare_ghosts(layout):
 
     assert left == [1.0, 0.75, 0.5, 0.25]
     assert game.observation()[GHOSTS].sum() == 1
+
+
+def test_view_is_centered_on_pacman():
+    game = Game(find_layout("small_2_ghosts"))
+    view = game.view()
+
+    assert view.dtype == np.float32
+    walls = view[: 13 * 13].reshape(13, 13)
+    blocked = [walls[5, 6], walls[7, 6], walls[6, 7], walls[6, 5]]
+    assert [not wall for wall in blocked] == game.action_mask()[1:].tolist()
+
+
+def test_simulation_rates_actions():
+    game = Game(find_layout("small_2_ghosts"))
+    pacman = Pacman("simulation")
+    pacman.act(game)
+
+    advantages = pacman.advantages()
+    assert np.nanmax(advantages) >= 0
+    assert np.isnan(advantages).tolist() == (~game.action_mask()).tolist()
+    with pytest.raises(ValueError):
+        Pacman("tfd").advantages()
 
 
 def test_same_seed_gives_same_game():
