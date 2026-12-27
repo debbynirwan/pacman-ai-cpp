@@ -215,9 +215,11 @@ private:
 
 class Planner {
 public:
-    Planner(const WorldState& worldState, const TfdPacmanSettings& settings)
+    Planner(const WorldState& worldState, const TfdPacmanSettings& settings,
+            const TimeLimit& timeLimit)
         : m_start(worldState)
         , m_settings(settings)
+        , m_deadline(timeLimit)
         , m_forecast(worldState, std::max<std::size_t>(settings.horizon, 1))
         , m_domain("pacman")
     {
@@ -306,7 +308,7 @@ private:
     }
 
     // The planner would try every way before it gives up, which can take very long.
-    bool GivesUp() const { return m_triedMoves >= m_settings.maxTriedMoves; }
+    bool GivesUp() const { return m_triedMoves >= m_settings.maxTriedMoves || m_deadline.Passed(); }
 
     bool IsDone(const Outlook& outlook) const
     {
@@ -447,6 +449,7 @@ private:
 
     WorldState m_start;
     TfdPacmanSettings m_settings;
+    Deadline m_deadline;
     Forecast m_forecast;
     tfd_cpp::PlanningDomain m_domain;
     double m_acceptableRisk { 0.0 };
@@ -461,10 +464,16 @@ TfdPacmanImpl::TfdPacmanImpl(const bool controlled, const TfdPacmanSettings& set
 {
 }
 
+void TfdPacmanImpl::StartGame(const WorldState& /*start*/, const std::size_t /*id*/,
+                              const TimeLimit& timeLimit)
+{
+    m_timeLimit = timeLimit;
+}
+
 std::variant<Direction, Stop> TfdPacmanImpl::GetAction(const WorldState& worldState,
                                                        const std::size_t /*id*/)
 {
-    Planner planner(worldState, m_settings);
+    Planner planner(worldState, m_settings, m_timeLimit);
 
     for (const auto& acceptableRisk : m_settings.acceptableRisks) {
         if (const auto action = planner.FirstMove(acceptableRisk))

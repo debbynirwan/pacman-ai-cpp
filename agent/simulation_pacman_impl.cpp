@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <stdexcept>
 
 #include "agent_utils.h"
 #include "game_rules.h"
@@ -26,6 +27,10 @@ namespace {
 
 // Every kind of ghosts stays possible, because a ghost can make unlikely moves.
 constexpr double SmallestBelief = 0.001;
+
+// If the time is over, Pac-man still needs this many futures to compare moves. Its usual move is
+// much worse than a decision that is not completely sure, so this is a small number.
+constexpr std::size_t FewestFutures = 8;
 
 // How Pac-man usually chooses its moves: the sum of these values and of 1 / distance to the nearest
 // food should be high.
@@ -138,14 +143,34 @@ SimulationPacmanImpl::SimulationPacmanImpl(const bool controlled,
 {
 }
 
+void SimulationPacmanImpl::StartGame(const WorldState& start, const std::size_t /*id*/,
+                                     const TimeLimit& timeLimit)
+{
+    m_timeLimit = timeLimit;
+    m_previous = start;
+    m_generator.seed(m_settings.seed);
+    m_ghostGenerator.seed(m_settings.seed);
+
+    m_ghosts.clear();
+    m_beliefs.clear();
+    for (const auto& name : GhostNames()) {
+        const auto& ghosts
+            = m_ghosts.insert({ name, MakeGhosts(name, start, m_ghostGenerator) }).first->second;
+        ::StartGame(ghosts, start, timeLimit);
+        for (const auto& [id, ghost] : start.ghosts)
+            m_beliefs[id][name] = 1.0;
+    }
+}
+
 std::variant<Direction, Stop> SimulationPacmanImpl::GetAction(const WorldState& worldState,
                                                               const std::size_t /*id*/)
 {
+    if (!m_previous)
+        throw std::logic_error("StartGame has to be called before GetAction");
+
+    const Deadline deadline(m_timeLimit);
     m_maze.Use(worldState.layout);
-    if (!m_previous || m_previous->layout != worldState.layout)
-        StartGame(worldState);
-    else
-        WatchGhosts(worldState);
+    WatchGhosts(worldState);
     m_previous = worldState;
 
     const auto usual = UsualMove(worldState);
@@ -160,8 +185,9 @@ std::variant<Direction, Stop> SimulationPacmanImpl::GetAction(const WorldState& 
     // Moves that cannot be better than the usual one are given up early, so that more simulations
     // are left for the others.
     std::size_t simulations = 0;
-    while (!alternatives.empty() && simulations < m_settings.simulations) {
-        for (std::size_t i = 0; i < m_settings.futures; i++)
+    std::size_t compared = 0;
+    while (!alternatives.empty() && simulations < m_settings.simulations && !deadline.Passed()) {
+        for (std::size_t i = 0; i < m_settings.futures && !deadline.Passed(); i++, compared++)
             Compare(worldState, usual, alternatives);
         simulations += m_settings.futures * (alternatives.size() + 1);
 
@@ -172,6 +198,10 @@ std::variant<Direction, Stop> SimulationPacmanImpl::GetAction(const WorldState& 
         alternatives.erase(std::remove_if(alternatives.begin(), alternatives.end(), isWorse),
                            alternatives.end());
     }
+
+    // The time was too short to find out if another move is better.
+    if (compared < std::min(m_settings.futures, FewestFutures))
+        return usual;
 
     auto best = usual;
     double bestAdvantage = 0.0;
@@ -201,17 +231,6 @@ void SimulationPacmanImpl::Compare(const WorldState& worldState, const Action& u
     const double usualResult = simulate(usual);
     for (auto& [move, advantage] : alternatives)
         advantage.Add(simulate(move) - usualResult);
-}
-
-void SimulationPacmanImpl::StartGame(const WorldState& worldState)
-{
-    m_ghosts.clear();
-    m_beliefs.clear();
-    for (const auto& name : GhostNames()) {
-        m_ghosts.insert({ name, MakeGhosts(name, worldState, m_ghostGenerator) });
-        for (const auto& [id, ghost] : worldState.ghosts)
-            m_beliefs[id][name] = 1.0;
-    }
 }
 
 void SimulationPacmanImpl::WatchGhosts(const WorldState& worldState)

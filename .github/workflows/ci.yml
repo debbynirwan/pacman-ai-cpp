@@ -44,9 +44,11 @@ jobs:
           for ghosts in chase ambush mixed; do
             timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p tfd -g "$ghosts" -a
           done
+          timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p tfd:horizon=4 -g chase:skill=0.5 -a
       - name: Train and compare
         working-directory: build
         run: |
           ./training/train -n 50 -g chase layout_files weights.txt
           ./training/compare -n 20 -w weights.txt layout_files q_learning tfd nearest_food
           ./training/compare -n 2 -g mixed layout_files/medium_5_ghosts.lay simulation
+          ./training/compare -n 5 -t 20 -g chase:skill=0.5 layout_files/medium_5_ghosts.lay simulation:simulations=50 q_learning:weights=weights.txt

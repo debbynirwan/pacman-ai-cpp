@@ -17,6 +17,7 @@
 #include "pacman_factory.h"
 #include "tfd_pacman_impl.h"
 #include <algorithm>
+#include <chrono>
 #include <fstream>
 #include <gtest/gtest.h>
 #include <stdexcept>
@@ -64,6 +65,36 @@ TEST(PacmanFactoryTest, MakesRegisteredPacman)
     EXPECT_THROW(RegisterPacman("MINE", maker), std::invalid_argument);
     EXPECT_THROW(RegisterPacman("random", maker), std::invalid_argument);
     EXPECT_THROW(RegisterPacman("", maker), std::invalid_argument);
+}
+
+TEST(PacmanFactoryTest, MakesPacmenWithSettings)
+{
+    EXPECT_NE(MakePacman("tfd:horizon=3,risk_discount=0.5,max_tried_moves=9,danger_distance=2"),
+              nullptr);
+    EXPECT_NE(MakePacman("simulation:simulations=9,horizon=3,futures=2,certainty=1,"
+                         "risk_per_food=0.1,samples=5,seed=8"),
+              nullptr);
+
+    EXPECT_THROW(MakePacman("tfd:horizn=3"), std::invalid_argument);
+    EXPECT_THROW(MakePacman("tfd:horizon=far"), std::invalid_argument);
+    EXPECT_THROW(MakePacman("nearest_food:horizon=3"), std::invalid_argument);
+    EXPECT_EQ(MakePacman("unknown:horizon=3"), nullptr);
+}
+
+TEST(PacmanFactoryTest, RegisteredPacmenCanHaveSettings)
+{
+    int level = 1;
+    RegisterPacman("with_level", [&level](AgentSettings& settings) {
+        settings.Read("level", level);
+        return MakePacman("random");
+    });
+
+    EXPECT_NE(MakePacman("With_Level:level=5"), nullptr);
+    EXPECT_EQ(level, 5);
+    EXPECT_THROW(MakePacman("with_level:other=5"), std::invalid_argument);
+
+    const auto maker = [] { return MakePacman("random"); };
+    EXPECT_THROW(RegisterPacman("name:x", maker), std::invalid_argument);
 }
 
 TEST(NearestFoodPacmanTest, GoesToNearestFood)
@@ -171,6 +202,20 @@ TEST(TfdPacmanTest, WinsWithoutGhosts)
         world = NextState(world, { { 0, TfdAction(world) } });
 
     EXPECT_TRUE(world.gameState.Won());
+}
+
+TEST(TfdPacmanTest, KeepsTheTimeLimit)
+{
+    // Both directions are safe for one move, but only a plan leads to the food.
+    const auto world = MakeWorld("%%%%%%%%%%%%%%\n%. P        G%\n%%%%%%%%%%%%%%\n");
+    TfdPacmanImpl pacman(true);
+
+    pacman.StartGame(world, 0, std::chrono::seconds(0));
+    EXPECT_EQ(pacman.GetAction(world, 0), Action(Direction::EAST));
+
+    // A new game can have another limit.
+    pacman.StartGame(world, 0, {});
+    EXPECT_EQ(pacman.GetAction(world, 0), Action(Direction::WEST));
 }
 
 int main(int argc, char** argv)

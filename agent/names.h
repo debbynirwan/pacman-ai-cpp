@@ -27,3 +27,9 @@ inline std::string ToLower(std::string name)
 
     return name;
 }
+
+// Settings follow after a colon, see AgentSettings.
+inline bool IsValidName(const std::string& name)
+{
+    return !name.empty() && name.find(':') == std::string::npos;
+}

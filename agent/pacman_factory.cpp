@@ -25,13 +25,43 @@
 
 namespace {
 
-std::map<std::string, PacmanMaker>& Makers()
+std::unique_ptr<AgentImpl> MakeSimulation(AgentSettings& settings)
 {
-    static std::map<std::string, PacmanMaker> makers {
-        {"nearest_food", [] { return std::make_unique<NearestFoodPacmanImpl>(true); }},
-        {"random",       [] { return std::make_unique<RandomPacmanImpl>(true); }     },
-        {"simulation",   [] { return std::make_unique<SimulationPacmanImpl>(true); } },
-        {"tfd",          [] { return std::make_unique<TfdPacmanImpl>(true); }        },
+    SimulationPacmanSettings values;
+    settings.Read("simulations", values.simulations);
+    settings.Read("horizon", values.horizon);
+    settings.Read("futures", values.futures);
+    settings.Read("certainty", values.certainty);
+    settings.Read("risk_per_food", values.riskPerFood);
+    settings.Read("samples", values.samples);
+    settings.Read("seed", values.seed);
+
+    return std::make_unique<SimulationPacmanImpl>(true, values);
+}
+
+std::unique_ptr<AgentImpl> MakeTfd(AgentSettings& settings)
+{
+    TfdPacmanSettings values;
+    settings.Read("horizon", values.horizon);
+    settings.Read("risk_discount", values.riskDiscount);
+    settings.Read("max_tried_moves", values.maxTriedMoves);
+    settings.Read("danger_distance", values.dangerDistance);
+
+    return std::make_unique<TfdPacmanImpl>(true, values);
+}
+
+template <typename Pacman> std::unique_ptr<AgentImpl> MakeSimple(AgentSettings& /*settings*/)
+{
+    return std::make_unique<Pacman>(true);
+}
+
+std::map<std::string, PacmanMakerWithSettings>& Makers()
+{
+    static std::map<std::string, PacmanMakerWithSettings> makers {
+        {"nearest_food", MakeSimple<NearestFoodPacmanImpl>},
+        {"random",       MakeSimple<RandomPacmanImpl>     },
+        {"simulation",   MakeSimulation                   },
+        {"tfd",          MakeTfd                          },
     };
 
     return makers;
@@ -41,8 +71,13 @@ std::map<std::string, PacmanMaker>& Makers()
 
 void RegisterPacman(const std::string& name, const PacmanMaker& maker)
 {
-    if (name.empty() || !Makers().insert({ ToLower(name), maker }).second)
-        throw std::invalid_argument("Pac-man name is empty or already used: " + name);
+    RegisterPacman(name, [maker](AgentSettings& /*settings*/) { return maker(); });
+}
+
+void RegisterPacman(const std::string& name, const PacmanMakerWithSettings& maker)
+{
+    if (!IsValidName(name) || !Makers().insert({ ToLower(name), maker }).second)
+        throw std::invalid_argument("Pac-man name is not valid or already used: " + name);
 }
 
 std::vector<std::string> PacmanNames()
@@ -54,9 +89,15 @@ std::vector<std::string> PacmanNames()
     return names;
 }
 
-std::unique_ptr<AgentImpl> MakePacman(const std::string& name)
+std::unique_ptr<AgentImpl> MakePacman(const std::string& description)
 {
-    const auto maker = Makers().find(ToLower(name));
+    AgentSettings settings(description);
+    const auto maker = Makers().find(settings.AgentName());
+    if (maker == Makers().end())
+        return nullptr;
 
-    return maker == Makers().end() ? nullptr : maker->second();
+    auto pacman = maker->second(settings);
+    settings.CheckAllKnown();
+
+    return pacman;
 }

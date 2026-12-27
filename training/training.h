@@ -33,9 +33,10 @@ struct GameResult {
     std::size_t ticks;
 };
 
-// Plays a game without a display. A game that takes too long is neither won nor lost.
+// Plays a game without a display. A game that takes too long is neither won nor lost. It tells all
+// agents how long they may think about a move, but does not stop those that think longer.
 GameResult PlayGame(WorldState worldState, AgentImpl& pacman, const Ghosts& ghosts,
-                    const std::size_t maxTicks = 2000);
+                    const std::size_t maxTicks = 2000, const TimeLimit& timeLimit = {});
 
 struct TrainingSettings {
     std::size_t games = 2000;

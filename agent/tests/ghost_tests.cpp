@@ -198,6 +198,33 @@ TEST(HuntingGhostTest, CanBeLockedIn)
     }
 }
 
+TEST(GhostFactoryTest, MakesGhostsWithSettings)
+{
+    const auto world = MakeRing();
+    std::mt19937 generator(1);
+
+    for (const auto& name : { "chase", "ambush", "mixed" }) {
+        const std::string description(name);
+        EXPECT_NO_THROW(MakeGhosts(description + ":skill=1,ambush_distance=3", world, generator));
+        EXPECT_THROW(MakeGhosts(description + ":skill=1.1", world, generator),
+                     std::invalid_argument);
+        EXPECT_THROW(MakeGhosts(description + ":skil=1", world, generator), std::invalid_argument);
+    }
+    EXPECT_THROW(MakeGhosts("random:skill=1", world, generator), std::invalid_argument);
+
+    // Without skill, a ghost also turns away from Pac-man, which is on its right.
+    const auto corridor = MakeWorld("%%%%%%%%%\n%.  G  P%\n%%%%%%%%%\n");
+    const auto countChasing = [&](const std::string& description) {
+        const auto ghosts = MakeGhosts(description, corridor, generator);
+        int chasing = 0;
+        for (int i = 0; i < 100; i++)
+            chasing += GhostActions(ghosts, corridor).at(1) == Action(Direction::EAST) ? 1 : 0;
+        return chasing;
+    };
+    EXPECT_EQ(countChasing("chase:skill=1"), 100);
+    EXPECT_LT(countChasing("chase:skill=0"), 80);
+}
+
 int main(int argc, char** argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

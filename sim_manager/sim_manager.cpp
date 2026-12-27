@@ -16,6 +16,7 @@
 #include "spdlog/spdlog.h"
 #include "yaml-cpp/yaml.h"
 #include <QApplication>
+#include <chrono>
 #include <iostream>
 #include <stdexcept>
 
@@ -62,6 +63,12 @@ SimulationManager::SimulationManager(const std::string& layoutFile, const std::s
 
     m_tickTimer = new QTimer(this);   // NOLINT
     connect(m_tickTimer, SIGNAL(timeout()), this, SLOT(Tick()));
+
+    // Every other display tick is for thinking. Half of it is left for drawing.
+    const TimeLimit timeLimit
+        = std::chrono::milliseconds(m_tickPeriod) / (2 * DISPLAY_TICK_MULTIPLIER);
+    m_pacman->StartGame(initialWorldState, 0, timeLimit);
+    StartGame(m_ghosts, initialWorldState, timeLimit);
 
     m_display->Initialize(initialWorldState);
 }

@@ -7,7 +7,8 @@ set(CMAKE_CXX_CLANG_TIDY ${PACMAN_CLANG_TIDY})
 add_library(agent)
 
 target_sources(agent
-    PRIVATE agent_utils.cpp
+    PRIVATE agent_settings.cpp
+            agent_utils.cpp
             ghost_factory.cpp
             hunting_ghost_impl.cpp
             nearest_food_pacman_impl.cpp

@@ -45,13 +45,17 @@ struct TfdPacmanSettings {
 //   move    -> the only action. It fails if it is too risky, so that the planner tries another way
 //
 // The planner only looks some moves ahead, and a new plan is made for every move, because nobody
-// knows what the ghosts will do. The risk is estimated by assuming that ghosts move randomly.
+// knows what the ghosts will do. The risk is estimated by assuming that ghosts move randomly. If
+// there is no time left to plan, it makes the safest move.
 class TfdPacmanImpl : public AgentImpl {
 public:
     TfdPacmanImpl(const bool controlled, const TfdPacmanSettings& settings = TfdPacmanSettings());
+    void StartGame(const WorldState& start, const std::size_t id,
+                   const TimeLimit& timeLimit) override;
     std::variant<Direction, Stop> GetAction(const WorldState& worldState,
                                             const std::size_t id) override;
 
 private:
     TfdPacmanSettings m_settings;
+    TimeLimit m_timeLimit;
 };

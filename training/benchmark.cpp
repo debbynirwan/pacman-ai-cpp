@@ -42,34 +42,47 @@ public:
             throw std::invalid_argument("unknown pacman name \"" + name + "\"");
     }
 
+    void StartGame(const WorldState& start, const std::size_t id,
+                   const TimeLimit& timeLimit) override
+    {
+        m_timeLimit = timeLimit;
+        m_pacman->StartGame(start, id, timeLimit);
+    }
+
     std::variant<Direction, Stop> GetAction(const WorldState& worldState,
                                             const std::size_t id) override
     {
         const auto begin = std::chrono::steady_clock::now();
         const auto action = m_pacman->GetAction(worldState, id);
-        const std::chrono::duration<double> duration = std::chrono::steady_clock::now() - begin;
+        const auto duration = std::chrono::steady_clock::now() - begin;
+        const auto seconds = std::chrono::duration<double>(duration).count();
 
-        m_seconds += duration.count();
-        m_longestMove = std::max(m_longestMove, duration.count());
+        m_seconds += seconds;
+        m_longestMove = std::max(m_longestMove, seconds);
+        m_lateMoves += m_timeLimit && duration > *m_timeLimit ? 1 : 0;
 
         return action;
     }
 
     double Seconds() const { return m_seconds; }
     double LongestMove() const { return m_longestMove; }
+    std::size_t LateMoves() const { return m_lateMoves; }
 
 private:
     std::unique_ptr<AgentImpl> m_pacman;
+    TimeLimit m_timeLimit;
     double m_seconds { 0.0 };
     double m_longestMove { 0.0 };
+    std::size_t m_lateMoves { 0 };
 };
 
-Score PlayOnce(const Match& match, const std::size_t seed)
+Score PlayOnce(const Match& match, const std::size_t seed, const TimeLimit& timeLimit)
 {
     std::mt19937 generator(static_cast<std::mt19937::result_type>(seed));
     const auto ghosts = MakeGhosts(match.ghosts, match.start, generator);
     TimedPacman pacman(match.pacman);
-    const auto result = PlayGame(match.start, pacman, ghosts);
+    constexpr std::size_t maxTicks = 2000;
+    const auto result = PlayGame(match.start, pacman, ghosts, maxTicks, timeLimit);
 
     Score score;
     score.games = 1;
@@ -79,6 +92,7 @@ Score PlayOnce(const Match& match, const std::size_t seed)
     score.moves = result.ticks;
     score.seconds = pacman.Seconds();
     score.longestMove = pacman.LongestMove();
+    score.lateMoves = pacman.LateMoves();
 
     return score;
 }
@@ -135,6 +149,7 @@ Score& Score::operator+=(const Score& other)
     moves += other.moves;
     seconds += other.seconds;
     longestMove = std::max(longestMove, other.longestMove);
+    lateMoves += other.lateMoves;
 
     return *this;
 }
@@ -147,7 +162,8 @@ std::vector<Score> Play(const std::vector<Match>& matches, const BenchmarkSettin
         std::vector<Score> scores(matches.size());
         for (auto i = next++; i < matches.size() * settings.games; i = next++) {
             const auto match = i / settings.games;
-            scores.at(match) += PlayOnce(matches.at(match), settings.seed + i % settings.games);
+            scores.at(match) += PlayOnce(matches.at(match), settings.seed + i % settings.games,
+                                         settings.timeLimit);
         }
 
         return scores;

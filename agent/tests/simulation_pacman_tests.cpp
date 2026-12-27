@@ -16,8 +16,12 @@
 #include "game_rules.h"
 #include "pacman_factory.h"
 #include "simulation_pacman_impl.h"
+#include <chrono>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <stdexcept>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -37,7 +41,9 @@ SimulationPacmanSettings WithSimulations(const std::size_t simulations)
 
 Action SimulationAction(const WorldState& world, const SimulationPacmanSettings& settings = {})
 {
-    return SimulationPacmanImpl(true, settings).GetAction(world, 0);
+    SimulationPacmanImpl pacman(true, settings);
+    pacman.StartGame(world, 0, {});
+    return pacman.GetAction(world, 0);
 }
 
 // What Pac-man thinks about a ghost after it has watched it for some time
@@ -46,6 +52,7 @@ Belief Watch(const std::string& ghostsName, WorldState world, const int ticks)
     std::mt19937 generator(3);
     const auto ghosts = MakeGhosts(ghostsName, world, generator);
     SimulationPacmanImpl pacman(true, WithSimulations(0));
+    pacman.StartGame(world, 0, {});
 
     for (int tick = 0; tick < ticks && !world.gameState.Over(); tick++) {
         pacman.GetAction(world, 0);
@@ -63,6 +70,7 @@ std::size_t CountWins(const WorldState& start, const SimulationPacmanSettings& s
         std::mt19937 generator(seed);
         const auto ghosts = MakeGhosts("chase", world, generator);
         SimulationPacmanImpl pacman(true, settings);
+        pacman.StartGame(world, 0, {});
 
         for (int tick = 0; tick < 300 && !world.gameState.Over(); tick++) {
             auto actions = GhostActions(ghosts, world);
@@ -140,38 +148,79 @@ TEST(SimulationPacmanTest, FindsOutWhoTheGhostIs)
         EXPECT_GT(probability, 0.0) << name;
 }
 
-TEST(SimulationPacmanTest, CanPlaySeveralGames)
+TEST(SimulationPacmanTest, CanPlayOnOtherMaps)
 {
     SimulationPacmanImpl pacman(true, WithSimulations(20));
+    const auto play = [&pacman](const std::string& layout) {
+        const auto world = MakeWorld(layout);
+        pacman.StartGame(world, 0, {});
+        return pacman.GetAction(world, 0);
+    };
 
-    pacman.GetAction(MakeWorld("%%%%%%%%%\n%.P  G G%\n%%%%%%%%%\n"), 0);
+    play("%%%%%%%%%\n%.P  G G%\n%%%%%%%%%\n");
     EXPECT_EQ(pacman.Beliefs().size(), 2);
 
-    pacman.GetAction(MakeWorld("%%%%%%%%%%%%\n%.P      G %\n%%%%%%%%%%%%\n"), 0);
+    play("%%%%%%%%%%%%\n%.P      G %\n%%%%%%%%%%%%\n");
     EXPECT_EQ(pacman.Beliefs().size(), 1);
 
-    EXPECT_EQ(pacman.GetAction(MakeWorld("%%%%%\n%.P %\n%%%%%\n"), 0), Action(Direction::WEST));
+    EXPECT_EQ(play("%%%%%\n%.P %\n%%%%%\n"), Action(Direction::WEST));
     EXPECT_TRUE(pacman.Beliefs().empty());
 }
 
-TEST(SimulationPacmanTest, SameSeedGivesSameMoves)
+TEST(SimulationPacmanTest, EveryGameIsLikeTheFirst)
 {
-    auto world = MakeWorld("%%%%%%%%%%%%\n"
-                           "%....P  G .%\n"
-                           "%.%%%%%%%%.%\n"
-                           "%..........%\n"
-                           "%%%%%%%%%%%%\n");
-    SimulationPacmanImpl first(true, WithSimulations(30));
-    SimulationPacmanImpl second(true, WithSimulations(30));
+    const auto start = MakeWorld("%%%%%%%%%%%%\n"
+                                 "%....P  G .%\n"
+                                 "%.%%%%%%%%.%\n"
+                                 "%..........%\n"
+                                 "%%%%%%%%%%%%\n");
+    SimulationPacmanImpl pacman(true, WithSimulations(30));
+    const auto play = [&] {
+        std::vector<Belief> beliefs;
+        pacman.StartGame(start, 0, {});
+        auto world = start;
+        for (int tick = 0; tick < 10 && !world.gameState.Over(); tick++) {
+            AgentActions actions;
+            actions[0] = pacman.GetAction(world, 0);
+            actions[1] = Direction::WEST;
+            Advance(world, actions);
+            beliefs.push_back(pacman.Beliefs().at(1));
+        }
+        return std::make_pair(world.pacman.point, beliefs);
+    };
 
-    for (int tick = 0; tick < 10 && !world.gameState.Over(); tick++) {
-        const auto action = first.GetAction(world, 0);
-        EXPECT_EQ(action, second.GetAction(world, 0));
-        AgentActions actions;
-        actions[0] = action;
-        actions[1] = Direction::WEST;
-        Advance(world, actions);
-    }
+    const auto first = play();
+    EXPECT_NE(first.second.back(), first.second.front());
+    EXPECT_EQ(play(), first);
+}
+
+TEST(SimulationPacmanTest, NeedsToKnowWhenAGameStarts)
+{
+    const auto world = MakeWorld("%%%%%\n%.P %\n%%%%%\n");
+
+    EXPECT_THROW(SimulationPacmanImpl(true).GetAction(world, 0), std::logic_error);
+}
+
+TEST(SimulationPacmanTest, KeepsTheTimeLimit)
+{
+    const auto world = MakeWorld("%%%%%%%%%%%%%%\n"
+                                 "%G   P ......%\n"
+                                 "%%%%% %%%%%%%%\n"
+                                 "%           .%\n"
+                                 "% %%%%%%%%%% %\n"
+                                 "%            %\n"
+                                 "%%%%%%%%%%%%%%\n");
+    // It would think for minutes without a limit.
+    SimulationPacmanImpl pacman(true, WithSimulations(100'000'000));
+    pacman.StartGame(world, 0, std::chrono::milliseconds(500));
+
+    const auto begin = std::chrono::steady_clock::now();
+    EXPECT_EQ(pacman.GetAction(world, 0), Action(Direction::SOUTH));
+    EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds(5));
+
+    // Without any time, it makes its usual move.
+    pacman.StartGame(world, 0, std::chrono::seconds(0));
+    EXPECT_EQ(pacman.GetAction(world, 0), Action(Direction::EAST));
 }
 
 TEST(SimulationPacmanTest, StopsIfItCannotMove)
