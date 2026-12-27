@@ -33,8 +33,8 @@ Iter SelectRandomly(Iter start, Iter end, RandomGenerator& g)
 
 template <typename Iter> Iter SelectRandomly(Iter start, Iter end)
 {
-    static std::random_device rd;
-    static std::mt19937 gen(rd());
+    // Every thread has its own, because generators cannot be shared.
+    static thread_local std::mt19937 gen(std::random_device {}());
 
     return SelectRandomly(start, end, gen);
 }

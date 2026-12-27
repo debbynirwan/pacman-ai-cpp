@@ -53,7 +53,7 @@ std::size_t CountWins(const WorldState& start, const Weights& weights, const std
     std::size_t won = 0;
     for (std::size_t game = 0; game < games; game++) {
         std::mt19937 generator(static_cast<std::mt19937::result_type>(1000 + game));
-        won += PlayGame(start, pacman, generator, 500).won ? 1 : 0;
+        won += PlayGame(start, pacman, MakeGhosts("random", start, generator), 500).won ? 1 : 0;
     }
 
     return won;
@@ -190,17 +190,16 @@ TEST(TrainingTest, SameSeedGivesSameGame)
     std::mt19937 first(3);
     std::mt19937 second(3);
 
-    const auto result = PlayGame(start, pacman, first, 50);
-    const auto again = PlayGame(start, pacman, second, 50);
+    const auto result = PlayGame(start, pacman, MakeGhosts("mixed", start, first), 50);
+    const auto again = PlayGame(start, pacman, MakeGhosts("mixed", start, second), 50);
     EXPECT_EQ(result.ticks, again.ticks);
     EXPECT_EQ(result.score, again.score);
 }
 
 TEST(TrainingTest, StopsGamesThatTakeTooLong)
 {
-    std::mt19937 generator(1);
     QLearningPacmanImpl pacman(true, {});
-    const auto result = PlayGame(MakeWorld("%%%%%\n%P .%\n%%%%%\n"), pacman, generator, 7);
+    const auto result = PlayGame(MakeWorld("%%%%%\n%P .%\n%%%%%\n"), pacman, {}, 7);
 
     EXPECT_FALSE(result.won);
     EXPECT_FALSE(result.lost);
@@ -215,7 +214,7 @@ TEST(TrainingTest, LearnsToWin)
     std::size_t games = 0;
     std::mt19937 generator(1);
 
-    const auto weights = Train(start, settings, generator,
+    const auto weights = Train({ start }, settings, generator,
                                [&games](const std::size_t, const GameResult&) { games++; });
 
     EXPECT_EQ(games, 200);
@@ -225,13 +224,47 @@ TEST(TrainingTest, LearnsToWin)
     EXPECT_GT(weights.at(static_cast<std::size_t>(Feature::EATS_FOOD)), 0.0);
 }
 
+TEST(TrainingTest, PlaysOnAllWorldsInTurn)
+{
+    const auto safe = MakeWorld("%%%%%\n%P .%\n%%%%%\n");
+    // The ghost can only go to Pac-man.
+    const auto deadly = MakeWorld("%%%%%%\n%PG%.%\n%%%%%%\n");
+    TrainingSettings settings;
+    settings.games = 4;
+    settings.maxTicks = 1;
+    std::mt19937 generator(1);
+
+    std::vector<bool> lost;
+    Train({ safe, deadly }, settings, generator,
+          [&lost](const std::size_t, const GameResult& result) { lost.push_back(result.lost); });
+    EXPECT_EQ(lost, (std::vector<bool> { false, true, false, true }));
+}
+
+TEST(TrainingTest, UsesChosenGhosts)
+{
+    TrainingSettings settings;
+    settings.games = 20;
+    const auto train = [&settings](const std::string& ghosts) {
+        settings.ghosts = ghosts;
+        std::mt19937 generator(1);
+        return Train({ MakeSmallWorld() }, settings, generator);
+    };
+
+    EXPECT_EQ(train("chase"), train("chase"));
+    EXPECT_NE(train("chase"), train("random"));
+    EXPECT_THROW(train("unknown"), std::invalid_argument);
+}
+
 TEST(TrainingTest, NeedsGames)
 {
     TrainingSettings settings;
     settings.games = 0;
     std::mt19937 generator(1);
 
-    EXPECT_THROW(Train(MakeSmallWorld(), settings, generator), std::invalid_argument);
+    EXPECT_THROW(Train({ MakeSmallWorld() }, settings, generator), std::invalid_argument);
+
+    settings.games = 1;
+    EXPECT_THROW(Train({}, settings, generator), std::invalid_argument);
 }
 
 int main(int argc, char** argv)

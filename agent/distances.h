@@ -1,0 +1,81 @@
+/*
+ * Copyright 2023 Debby Nirwan
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+#pragma once
+
+#include <cstddef>
+#include <limits>
+#include <vector>
+
+#include "agent.h"
+#include "agent_utils.h"
+#include "layout.h"
+
+// The number of moves from the nearest of some points to all others. It only goes to points for
+// which mayEnter(point, distance) is true.
+class Distances {
+public:
+    static constexpr int Unreachable = std::numeric_limits<int>::max();
+
+    template <typename MayEnter>
+    Distances(const std::vector<Point>& from, const Layout& layout, const MayEnter& mayEnter)
+        : m_width(static_cast<int>(layout.Width()))
+        , m_distances(layout.Walls().Size(), Unreachable)
+    {
+        const auto& walls = layout.Walls();
+        m_reached.reserve(walls.Size());
+
+        const auto visit = [&](const Point& point, const int distance) {
+            auto& current = m_distances.at(Index(point));
+            if (current == Unreachable && !walls.Get(point.x, point.y)
+                && mayEnter(point, distance)) {
+                current = distance;
+                m_reached.push_back(point);
+            }
+        };
+
+        for (const auto& point : from)
+            visit(point, 0);
+
+        // The list grows while it is read, nearest points first.
+        for (std::size_t next = 0; next < m_reached.size(); next++) {
+            const auto point = m_reached.at(next);
+            const int distance = To(point) + 1;
+            for (const auto direction :
+                 { Direction::NORTH, Direction::SOUTH, Direction::EAST, Direction::WEST })
+                visit(move(point, direction), distance);
+        }
+    }
+
+    Distances(const std::vector<Point>& from, const Layout& layout)
+        : Distances(from, layout, [](const Point&, const int) { return true; })
+    {
+    }
+
+    int To(const Point& point) const { return m_distances.at(Index(point)); }
+
+    // Nearest points first
+    const std::vector<Point>& Reached() const { return m_reached; }
+
+private:
+    std::size_t Index(const Point& point) const
+    {
+        return static_cast<std::size_t>(point.y * m_width + point.x);
+    }
+
+    int m_width;
+    std::vector<int> m_distances;
+    std::vector<Point> m_reached;
+};

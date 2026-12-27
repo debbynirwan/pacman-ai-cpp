@@ -20,6 +20,7 @@
 struct Options {
     std::string layoutFileName;
     std::string pacmanName;
+    std::string ghostsName;
     std::string configFileName;
     std::string weightsFileName;
     bool autoExit;

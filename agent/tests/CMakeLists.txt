@@ -24,3 +24,18 @@ target_link_libraries(pacman_tests PRIVATE
 
 add_test(pacman_tests pacman_tests
          WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+
+add_executable(ghost_tests
+               ghost_tests.cpp)
+
+target_link_libraries(ghost_tests PRIVATE
+                      GTest::GTest
+                      agent
+                      game
+                      layout
+                      utilities
+                      Threads::Threads)
+
+add_test(ghost_tests ghost_tests
+         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})

@@ -76,25 +76,12 @@ GameResult ResultOf(const WorldState& worldState, const std::size_t ticks)
 
 }
 
-AgentActions RandomGhostActions(const WorldState& worldState, std::mt19937& generator)
-{
-    AgentActions actions;
-    for (const auto& [id, ghost] : worldState.ghosts) {
-        const auto directions = get_possible_actions(ghost.point, worldState.layout.Walls());
-        if (!directions.empty())
-            actions.insert(
-                { id, *SelectRandomly(directions.begin(), directions.end(), generator) });
-    }
-
-    return actions;
-}
-
-GameResult PlayGame(WorldState worldState, AgentImpl& pacman, std::mt19937& generator,
+GameResult PlayGame(WorldState worldState, AgentImpl& pacman, const Ghosts& ghosts,
                     const std::size_t maxTicks)
 {
     std::size_t ticks = 0;
     for (; ticks < maxTicks && !worldState.gameState.Over(); ticks++) {
-        auto actions = RandomGhostActions(worldState, generator);
+        auto actions = GhostActions(ghosts, worldState);
         actions.insert({ 0, pacman.GetAction(worldState, 0) });
         worldState = NextState(worldState, actions);
     }
@@ -102,11 +89,16 @@ GameResult PlayGame(WorldState worldState, AgentImpl& pacman, std::mt19937& gene
     return ResultOf(worldState, ticks);
 }
 
-Weights Train(const WorldState& start, const TrainingSettings& settings, std::mt19937& generator,
+Weights Train(const std::vector<WorldState>& starts, const TrainingSettings& settings,
+              std::mt19937& generator,
               const std::function<void(std::size_t game, const GameResult&)>& onGameOver)
 {
-    if (settings.games == 0)
+    if (settings.games == 0 || starts.empty())
         throw std::invalid_argument("cannot learn without playing games");
+
+    std::vector<Ghosts> ghosts;
+    for (const auto& start : starts)
+        ghosts.push_back(MakeGhosts(settings.ghosts, start, generator));
 
     Weights weights {};
     Weights sum {};
@@ -118,7 +110,7 @@ Weights Train(const WorldState& start, const TrainingSettings& settings, std::mt
         const double learningRate = settings.learningRate * left;
         const double exploration = settings.exploration * left;
 
-        auto world = start;
+        auto world = starts.at(game % starts.size());
         auto moves = PossibleMoves(world, weights);
         std::size_t ticks = 0;
         for (; ticks < settings.maxTicks && !world.gameState.Over(); ticks++) {
@@ -126,7 +118,7 @@ Weights Train(const WorldState& start, const TrainingSettings& settings, std::mt
                 ? *SelectRandomly(moves.begin(), moves.end(), generator)
                 : Best(moves);
 
-            auto actions = RandomGhostActions(world, generator);
+            auto actions = GhostActions(ghosts.at(game % starts.size()), world);
             actions.insert({ 0, move.action });
             auto next = NextState(world, actions);
 

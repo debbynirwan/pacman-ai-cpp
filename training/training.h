@@ -18,9 +18,12 @@
 #include <cstddef>
 #include <functional>
 #include <random>
+#include <string>
+#include <vector>
 
 #include "agent_impl.h"
 #include "game_rules.h"
+#include "ghost_factory.h"
 #include "q_learning_pacman_impl.h"
 
 struct GameResult {
@@ -30,15 +33,13 @@ struct GameResult {
     std::size_t ticks;
 };
 
-// The ghosts move like RandomGhostImpl, but the same generator always gives the same game.
-AgentActions RandomGhostActions(const WorldState& worldState, std::mt19937& generator);
-
 // Plays a game without a display. A game that takes too long is neither won nor lost.
-GameResult PlayGame(WorldState worldState, AgentImpl& pacman, std::mt19937& generator,
+GameResult PlayGame(WorldState worldState, AgentImpl& pacman, const Ghosts& ghosts,
                     const std::size_t maxTicks = 2000);
 
 struct TrainingSettings {
     std::size_t games = 2000;
+    std::string ghosts = "random";
 
     // How much later rewards count, compared to one tick earlier
     double discount = 0.8;
@@ -61,7 +62,9 @@ struct TrainingSettings {
 //   error   = reward + discount * value of the best next move - value of the move
 //   weights = weights + learning rate * error * features of the move
 //
-// The result is the average of the weights in the second half of the training, because single games
-// change them a lot. Throws std::invalid_argument if there are no games to play.
-Weights Train(const WorldState& start, const TrainingSettings& settings, std::mt19937& generator,
+// It plays on each of the worlds in turn. The result is the average of the weights in the second
+// half of the training, because single games change them a lot. Throws std::invalid_argument if
+// there are no games to play or no worlds.
+Weights Train(const std::vector<WorldState>& starts, const TrainingSettings& settings,
+              std::mt19937& generator,
               const std::function<void(std::size_t game, const GameResult&)>& onGameOver = {});

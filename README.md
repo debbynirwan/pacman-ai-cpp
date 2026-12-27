@@ -59,21 +59,35 @@ This framework comes with four Pac-men:
 * `tfd`, see [tfd_pacman_impl.cpp](agent/tfd_pacman_impl.cpp). It plans its next moves with the hierarchical planner [tfd_cpp](https://github.com/debbynirwan/tfd_cpp).
 * `q_learning`, see [q_learning_pacman_impl.cpp](agent/q_learning_pacman_impl.cpp). It has learned what to do by playing many games, which is called reinforcement learning.
 
-This is how many simulated games they won. `q_learning` was trained on the first map only. The other two are not part of this repository:
+## Ghosts
+Choose who to play against with `-g`:
+* `random`, see [random_ghost_impl.cpp](agent/random_ghost_impl.cpp). They move randomly, which is the default.
+* `chase`, see [hunting_ghost_impl.cpp](agent/hunting_ghost_impl.cpp). They take the shortest way to Pac-man.
+* `ambush`, see [hunting_ghost_impl.cpp](agent/hunting_ghost_impl.cpp). They block Pac-man's ways out, each a different one, and chase it when they are near.
+* `mixed`: the first one chases, the second one ambushes, the third one moves randomly, and so on.
 
-| Map | `q_learning` | `tfd` | `nearest_food` | Games each |
-|---|---|---|---|---|
-| [medium_5_ghosts.lay](layout_files/medium_5_ghosts.lay) | 84.7% | 86.0% | 73.7% | 4,000 |
-| Open map with 2 ghosts | 99.7% | 98.6% | 95.1% | 1,000 |
-| Tight map with 3 ghosts | 86.2% | 87.3% | 77.6% | 1,000 |
+Ghosts that hunt make a random move 20% of the time, and run away while they are scared. You can change this with `HuntingGhostSettings` in [hunting_ghost_impl.h](agent/hunting_ghost_impl.h). To add your own ghosts, call `RegisterGhosts()` from [ghost_factory.h](agent/ghost_factory.h), just like `RegisterPacman()` for your own Pac-man.
 
-`random` won none of 1,000 games on the first map.
+## Maps
+The maps are in [layout_files](layout_files). Do not train on those in [layout_files/test](layout_files/test), so that they show how well your Pac-man plays on maps that it has never seen.
+
+## Which Pac-man is the best?
+This is how many simulated games they won on average on all six maps, with 1,000 games for each map and kind of ghosts:
+
+| Ghosts | `q_learning` | `tfd` | `nearest_food` |
+|---|---|---|---|
+| `random` | 93.3% | 93.2% | 84.1% |
+| `chase` | 36.4% | 41.1% | 28.5% |
+| `ambush` | 38.4% | 38.5% | 29.1% |
+| `mixed` | 34.4% | 40.7% | 27.9% |
+
+There is a lot to improve against ghosts that hunt. `q_learning` was trained only on [medium_5_ghosts.lay](layout_files/medium_5_ghosts.lay) against random ghosts, and `tfd` expects that ghosts move randomly.
 
 To execute an example after building it, you can simply execute this in the build directory:
 
-    ./main/pacman -l ./layout_files/medium_5_ghosts.lay -p random
+    ./main/pacman -l ./layout_files/medium_5_ghosts.lay -p random -g chase
 
-random is your pac-man algorithm's name. Execute `./main/pacman --help` to see all options.
+random is your pac-man algorithm's name, and chase is the kind of ghosts. Execute `./main/pacman --help` to see all options.
 
 ## How the `tfd` Pac-man works
 The planner breaks a task down into smaller ones until only moves are left. It tries the ways to do a task in this order:
@@ -106,14 +120,23 @@ Then train it, for example on your own layout, and watch the result. This takes 
     ./training/train ./layout_files/medium_5_ghosts.lay my_weights.txt
     ./main/pacman -l ./layout_files/medium_5_ghosts.lay -p q_learning -w my_weights.txt
 
+You can also train it on several maps against other ghosts. A directory stands for all maps in it, but not those in its subdirectories, so this leaves out the test maps:
+
+    ./training/train -g chase ./layout_files my_weights.txt
+
 You can change the rewards and how it learns with `TrainingSettings` in [training.h](training/training.h). To give it something new to learn from, add a `Feature` in [q_learning_pacman_impl.h](agent/q_learning_pacman_impl.h) and train it again.
 
 ## Compare Pac-men
-This plays 1,000 games with each Pac-man, without a display, and shows how many it wins:
+This plays 1,000 games with each Pac-man on every map against all kinds of ghosts, without a display:
 
-    ./training/compare ./layout_files/medium_5_ghosts.lay q_learning tfd nearest_food
+    ./training/compare ./layout_files q_learning tfd nearest_food
 
-All of them play against ghosts that use the same random numbers. Execute it without arguments to see all options.
+It shows how many games they win, how sure that is, and how long they think about a move. If the ranges in brackets of two Pac-men do not overlap, the difference is almost certainly not luck:
+
+    Map                     Ghosts              q_learning                  tfd         nearest_food
+    large_4_ghosts          chase       21.9 (19.4 - 24.6)   41.6 (38.6 - 44.7)   17.8 (15.6 - 20.3)
+
+To play less, choose a single map instead of the directory, the ghosts with `-g`, or the number of games with `-n`. It plays as many games at the same time as your computer has cores, so use `-j 1` if you want to measure the time. Execute it without arguments to see all options.
 
 ## Write your own Pac-man Implementation
 1. Implement `GetAction` of [AgentImpl](agent/agent_impl.h). It receives the state of the world and returns what Pac-man does next.

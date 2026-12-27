@@ -7,7 +7,8 @@ set(CMAKE_CXX_CLANG_TIDY ${PACMAN_CLANG_TIDY})
 add_library(training)
 
 target_sources(training
-    PRIVATE training.cpp
+    PRIVATE benchmark.cpp
+            training.cpp
 )
 
 target_include_directories(training
@@ -18,7 +19,8 @@ target_link_libraries(training
     PUBLIC agent
            game
            layout
-           utilities)
+           utilities
+           Threads::Threads)
 
 add_executable(train train.cpp)
 target_link_libraries(train PRIVATE training)

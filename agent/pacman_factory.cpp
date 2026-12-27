@@ -13,25 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#include <algorithm>
-#include <cctype>
 #include <map>
 #include <stdexcept>
 
+#include "names.h"
 #include "nearest_food_pacman_impl.h"
 #include "pacman_factory.h"
 #include "random_pacman_impl.h"
 #include "tfd_pacman_impl.h"
 
 namespace {
-
-std::string ToLower(std::string name)
-{
-    std::transform(name.begin(), name.end(), name.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-
-    return name;
-}
 
 std::map<std::string, PacmanMaker>& Makers()
 {

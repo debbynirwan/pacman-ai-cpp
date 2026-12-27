@@ -17,25 +17,19 @@
 #include "agent_utils.h"
 #include "random_selector.h"
 
-RandomGhostImpl::RandomGhostImpl(const bool controlled)
+RandomGhostImpl::RandomGhostImpl(const bool controlled, std::mt19937& generator)
     : AgentImpl(controlled)
+    , m_generator(&generator)
 {
 }
 
 std::variant<Direction, Stop> RandomGhostImpl::GetAction(const WorldState& worldState,
                                                          const std::size_t id)
 {
-    auto current_position = worldState.ghosts.at(id).point;
-    const auto& walls = worldState.layout.Walls();
-
-    auto valid_actions = get_possible_actions(current_position, walls);
-
-    if (valid_actions.empty())
+    const auto directions
+        = get_possible_actions(worldState.ghosts.at(id).point, worldState.layout.Walls());
+    if (directions.empty())
         return Stop {};
-    else if (valid_actions.size() == 1)
-        return valid_actions[0];
 
-    Direction direction = *SelectRandomly(valid_actions.begin(), valid_actions.end());
-
-    return direction;
+    return *SelectRandomly(directions.begin(), directions.end(), *m_generator);
 }

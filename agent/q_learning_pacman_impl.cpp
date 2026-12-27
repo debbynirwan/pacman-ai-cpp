@@ -19,7 +19,6 @@
 #include <cmath>
 #include <fstream>
 #include <istream>
-#include <limits>
 #include <ostream>
 #include <set>
 #include <stdexcept>
@@ -27,6 +26,7 @@
 #include <vector>
 
 #include "agent_utils.h"
+#include "distances.h"
 #include "game_rules.h"
 
 namespace {
@@ -37,8 +37,6 @@ constexpr std::array<std::string_view, FeatureCount> FeatureNames {
     "capsule_near", "ghost_1_away", "ghost_2_away", "ghost_3_away", "ghost_4_away",
     "ghost_5_away", "blocked",      "trapped",      "stops"
 };
-
-constexpr int Unreachable = std::numeric_limits<int>::max();
 
 // There is a feature for each distance up to this one.
 constexpr int CountedDistance
@@ -54,64 +52,9 @@ constexpr int BlockedDistance = 4;
 constexpr int EscapeDistance = 8;
 constexpr double EnoughSpace = 12.0;
 
-// The number of moves from the nearest of some points to all others. It only goes to points for
-// which mayEnter(point, distance) is true.
-class Distances {
-public:
-    template <typename MayEnter>
-    Distances(const std::vector<Point>& from, const Layout& layout, const MayEnter& mayEnter)
-        : m_width(static_cast<int>(layout.Width()))
-        , m_distances(layout.Walls().Size(), Unreachable)
-    {
-        const auto& walls = layout.Walls();
-        m_reached.reserve(walls.Size());
-
-        const auto visit = [&](const Point& point, const int distance) {
-            auto& current = m_distances.at(Index(point));
-            if (current == Unreachable && !walls.Get(point.x, point.y)
-                && mayEnter(point, distance)) {
-                current = distance;
-                m_reached.push_back(point);
-            }
-        };
-
-        for (const auto& point : from)
-            visit(point, 0);
-
-        // The list grows while it is read, nearest points first.
-        for (std::size_t next = 0; next < m_reached.size(); next++) {
-            const auto point = m_reached.at(next);
-            const int distance = To(point) + 1;
-            for (const auto direction :
-                 { Direction::NORTH, Direction::SOUTH, Direction::EAST, Direction::WEST })
-                visit(move(point, direction), distance);
-        }
-    }
-
-    Distances(const std::vector<Point>& from, const Layout& layout)
-        : Distances(from, layout, [](const Point&, const int) { return true; })
-    {
-    }
-
-    int To(const Point& point) const { return m_distances.at(Index(point)); }
-
-    // Nearest points first
-    const std::vector<Point>& Reached() const { return m_reached; }
-
-private:
-    std::size_t Index(const Point& point) const
-    {
-        return static_cast<std::size_t>(point.y * m_width + point.x);
-    }
-
-    int m_width;
-    std::vector<int> m_distances;
-    std::vector<Point> m_reached;
-};
-
 double Nearness(const int distance)
 {
-    return distance == Unreachable ? 0.0 : 1.0 / std::max(distance, 1);
+    return distance == Distances::Unreachable ? 0.0 : 1.0 / std::max(distance, 1);
 }
 
 int DistanceToFood(const WorldState& worldState, const Distances& distances)
@@ -122,7 +65,7 @@ int DistanceToFood(const WorldState& worldState, const Distances& distances)
               return worldState.food.Get(point.x, point.y);
           });
 
-    return nearest == reached.end() ? Unreachable : distances.To(*nearest);
+    return nearest == reached.end() ? Distances::Unreachable : distances.To(*nearest);
 }
 
 double Blocked(const Point& pacman, const std::vector<Point>& ghosts, const Layout& layout)
@@ -138,7 +81,7 @@ double Blocked(const Point& pacman, const std::vector<Point>& ghosts, const Layo
         });
 
         return std::any_of(ghosts.begin(), ghosts.end(), [&distances](const Point& ghost) {
-            return distances.To(ghost) != Unreachable;
+            return distances.To(ghost) != Distances::Unreachable;
         });
     });
 
@@ -189,7 +132,7 @@ Features DescribeMove(const WorldState& worldState, const Action& action)
     set(Feature::FOOD_NEAR, Nearness(DistanceToFood(next, distances)));
 
     std::vector<Point> dangerous;
-    int nearestDanger = Unreachable;
+    int nearestDanger = Distances::Unreachable;
     for (const auto& [id, ghost] : next.ghosts) {
         const int distance = distances.To(ghost.point);
 
@@ -215,7 +158,7 @@ Features DescribeMove(const WorldState& worldState, const Action& action)
     set(Feature::TRAPPED, Trapped(pacman, dangerous, layout));
 
     if (nearestDanger <= DangerDistance) {
-        int nearestCapsule = Unreachable;
+        int nearestCapsule = Distances::Unreachable;
         for (const auto& capsule : next.capsules)
             nearestCapsule = std::min(nearestCapsule, distances.To(capsule));
         set(Feature::CAPSULE_NEAR, Nearness(nearestCapsule));
