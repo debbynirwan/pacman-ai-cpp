@@ -64,8 +64,8 @@ WorldState NextState(const WorldState& worldState, const AgentActions& agentActi
     return nextState;
 }
 
-GameRules::GameRules(const std::string& layoutFile, const std::string& cfg)
-    : m_worldState(layoutFile, LoadGameConfig(cfg))
+GameRules::GameRules(const std::string& layoutFile, const GameConfig& config)
+    : m_worldState(layoutFile, config)
 {
 }
 

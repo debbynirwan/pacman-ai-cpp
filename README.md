@@ -52,6 +52,8 @@ This makes an optimized build. To debug it, execute ```cmake -DCMAKE_BUILD_TYPE=
 
 To run the unit tests, execute ```ctest``` in the same directory.
 
+Without Qt and spdlog, you can still build the command line tools to [train](#train-it-yourself) and [compare](#compare-pac-men) Pac-men. Execute ```cmake -DBUILD_DISPLAY=OFF ..``` instead.
+
 To also run clang-tidy and treat its warnings as errors, execute ```cmake -DENABLE_CLANG_TIDY=ON ..``` instead.
 
 # Examples
@@ -206,6 +208,47 @@ To look ahead, use `NextState` of [game_rules.h](game/game_rules.h). It tells yo
         // better do something else
 
 You can call it again on the result to look further ahead. If you do not need the old state, `Advance` changes it directly, which is faster.
+
+## Use it with Python
+You can also write and train your Pac-man in Python 3.10 or newer. The game is a [Gymnasium](https://gymnasium.farama.org/) environment, which many libraries for reinforcement learning can use. To install it, you only need a C++ compiler and git, but not the other dependencies:
+
+    pip install git+https://github.com/debbynirwan/pacman-ai-cpp.git
+
+Then play a game:
+
+    from pacman_ai import PacmanEnv
+
+    env = PacmanEnv("medium_5_ghosts", ghosts="chase", render_mode="ansi")
+    observation, info = env.reset(seed=1)
+    over = False
+    while not over:
+        action = env.action_space.sample(info["action_mask"].astype("int8"))
+        observation, reward, terminated, truncated, info = env.step(action)
+        over = terminated or truncated
+    print(env.render(), info["score"])
+
+Pac-man sees six pictures of the map: walls, food, capsules, itself, dangerous ghosts and scared ghosts. See [env.py](python/pacman_ai/env.py) for the actions, rewards and options.
+
+`evaluate` tells you how many games a Pac-man wins. It plays the same games as `compare`, so you can compare your Pac-man with those that are written in C++:
+
+    from pacman_ai import evaluate
+
+    print(evaluate(lambda observation, action_mask: my_network(observation), ghosts="chase"))
+    print(evaluate("simulation", ghosts="chase", games=50))
+
+[train_ppo.py](python/examples/train_ppo.py) trains a neural network with [Stable-Baselines3](https://stable-baselines3.readthedocs.io/). After less than two minutes on a laptop, it wins about 70% of the games on the smallest map against random ghosts. That is less than `nearest_food` wins there, so there is a lot to improve:
+
+    pip install ".[examples]"
+    python python/examples/train_ppo.py
+
+To play your own games step by step, or to ask a built-in Pac-man what it would do, use `Game` and `Pacman`:
+
+    from pacman_ai import Game, Pacman
+
+    game = Game("my_layout.lay", ghosts="mixed", seed=1)
+    pacman = Pacman("tfd")
+    while not game.over:
+        game.step(pacman.act(game))
 
 ## Write your own layout
 A layout is a text file in which all rows have the same length. It must be surrounded by walls and have exactly one Pac-man:

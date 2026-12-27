@@ -1,0 +1,297 @@
+/*
+ * Copyright 2023 Debby Nirwan
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <random>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <pybind11/numpy.h>
+#include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
+
+#include "agent_utils.h"
+#include "benchmark.h"
+#include "game_rules.h"
+#include "ghost_factory.h"
+#include "pacman_factory.h"
+#include "q_learning_pacman_impl.h"
+
+namespace py = pybind11;
+
+namespace {
+
+// Python knows actions by their position in this list.
+const std::array<Action, 5> Actions { Stop {}, Direction::NORTH, Direction::SOUTH, Direction::EAST,
+                                      Direction::WEST };
+
+// What an observation consists of. Each of them is a picture of the whole map.
+enum Plane : std::size_t { WALLS, FOOD, CAPSULES, PACMAN, GHOSTS, SCARED_GHOSTS, PLANE_COUNT };
+
+using Position = std::pair<int, int>;
+
+class Game {
+public:
+    Game(const std::string& layoutFile, std::string ghosts, const GameConfig& config,
+         const std::mt19937::result_type seed)
+        : m_start(layoutFile, config)
+        , m_world(m_start)
+        , m_ghostsName(std::move(ghosts))
+    {
+        Reset(seed);
+    }
+
+    // Ghosts refer to the generator of this object.
+    Game(const Game&) = delete;
+    Game(Game&&) = delete;
+    Game& operator=(const Game&) = delete;
+    Game& operator=(Game&&) = delete;
+    ~Game() = default;
+
+    // The same seed gives the same game as in the benchmark.
+    void Reset(const std::mt19937::result_type seed)
+    {
+        static std::atomic<std::size_t> games { 0 };
+
+        m_id = ++games;
+        m_ticks = 0;
+        m_world = m_start;
+        m_generator.seed(seed);
+        m_ghosts = MakeGhosts(m_ghostsName, m_world, m_generator);
+        StartGame(m_ghosts, m_world, {});
+    }
+
+    void Step(const std::size_t action)
+    {
+        if (action >= Actions.size())
+            throw std::invalid_argument("an action must be from 0 to 4");
+        if (m_world.gameState.Over())
+            throw std::logic_error("the game is over, call reset() to play again");
+
+        auto actions = GhostActions(m_ghosts, m_world);
+        actions[0] = Actions.at(action);
+        Advance(m_world, actions);
+        m_ticks++;
+    }
+
+    py::array_t<float> Observation() const
+    {
+        const auto width = m_world.layout.Width();
+        const auto height = m_world.layout.Height();
+        py::array_t<float> observation({ static_cast<std::size_t>(PLANE_COUNT), height, width });
+        auto values = observation.mutable_unchecked<3>();
+
+        for (std::size_t y = 0; y < height; y++) {
+            for (std::size_t x = 0; x < width; x++) {
+                values(WALLS, y, x) = m_world.layout.Walls().Get(x, y) ? 1.0F : 0.0F;
+                values(FOOD, y, x) = m_world.food.Get(x, y) ? 1.0F : 0.0F;
+                for (const auto plane : { CAPSULES, PACMAN, GHOSTS, SCARED_GHOSTS })
+                    values(plane, y, x) = 0.0F;
+            }
+        }
+
+        for (const auto& capsule : m_world.capsules)
+            values(CAPSULES, capsule.y, capsule.x) = 1.0F;
+        values(PACMAN, m_world.pacman.point.y, m_world.pacman.point.x) = 1.0F;
+
+        const auto scared = static_cast<float>(m_world.scaredTimer)
+            / static_cast<float>(std::max<std::size_t>(m_world.config.scaredTick, 1));
+        for (const auto& [id, ghost] : m_world.ghosts) {
+            if (ghost.status == AgentStatus::SCARED)
+                values(SCARED_GHOSTS, ghost.point.y, ghost.point.x) = scared;
+            else
+                values(GHOSTS, ghost.point.y, ghost.point.x) = 1.0F;
+        }
+
+        return observation;
+    }
+
+    // Which actions are not blocked by a wall. Pac-man can always stop.
+    py::array_t<bool> ActionMask() const
+    {
+        const auto directions
+            = get_possible_actions(m_world.pacman.point, m_world.layout.Walls());
+        py::array_t<bool> mask(static_cast<py::ssize_t>(Actions.size()));
+        auto values = mask.mutable_unchecked<1>();
+        for (std::size_t i = 0; i < Actions.size(); i++) {
+            const auto* direction = std::get_if<Direction>(&Actions.at(i));
+            values(static_cast<py::ssize_t>(i)) = direction == nullptr
+                || std::find(directions.begin(), directions.end(), *direction) != directions.end();
+        }
+
+        return mask;
+    }
+
+    // In the format of a layout file. Ghosts that are scared are shown as S.
+    std::string Text() const
+    {
+        const auto width = m_world.layout.Width();
+        std::string text;
+        for (std::size_t y = 0; y < m_world.layout.Height(); y++) {
+            for (std::size_t x = 0; x < width; x++) {
+                const bool wall = m_world.layout.Walls().Get(x, y);
+                text += wall ? '%' : m_world.food.Get(x, y) ? '.' : ' ';
+            }
+            text += '\n';
+        }
+
+        const auto draw = [&](const Point& point, const char character) {
+            text.at(point.y * (width + 1) + point.x) = character;
+        };
+        for (const auto& capsule : m_world.capsules)
+            draw(capsule, 'o');
+        draw(m_world.pacman.point, 'P');
+        for (const auto& [id, ghost] : m_world.ghosts)
+            draw(ghost.point, ghost.status == AgentStatus::SCARED ? 'S' : 'G');
+
+        return text;
+    }
+
+    std::vector<Position> GhostPositions() const
+    {
+        std::vector<Position> positions;
+        for (const auto& [id, ghost] : m_world.ghosts)
+            positions.emplace_back(ghost.point.x, ghost.point.y);
+
+        return positions;
+    }
+
+    std::size_t Id() const { return m_id; }
+    std::size_t Ticks() const { return m_ticks; }
+    const WorldState& World() const { return m_world; }
+
+private:
+    WorldState m_start;
+    WorldState m_world;
+    std::string m_ghostsName;
+    std::mt19937 m_generator;   // Used by the ghosts
+    Ghosts m_ghosts;
+    std::size_t m_id { 0 };   // Every game has a different one.
+    std::size_t m_ticks { 0 };
+};
+
+// One of the Pac-men that are written in C++
+class BuiltInPacman {
+public:
+    BuiltInPacman(const std::string& name, const std::optional<double>& timeLimit)
+        : m_pacman(MakePacman(name))
+    {
+        if (m_pacman == nullptr) {
+            std::string names;
+            for (const auto& known : PacmanNames())
+                names += " " + known;
+            throw std::invalid_argument("unknown pacman name \"" + name
+                                        + "\", choose one of:" + names);
+        }
+        if (timeLimit)
+            m_timeLimit = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                std::chrono::duration<double>(*timeLimit));
+    }
+
+    std::size_t Act(const Game& game)
+    {
+        if (m_game != game.Id()) {
+            m_pacman->StartGame(game.World(), 0, m_timeLimit);
+            m_game = game.Id();
+        }
+
+        const Action action = m_pacman->GetAction(game.World(), 0);
+
+        return std::distance(Actions.begin(), std::find(Actions.begin(), Actions.end(), action));
+    }
+
+private:
+    std::unique_ptr<AgentImpl> m_pacman;
+    TimeLimit m_timeLimit;
+    std::size_t m_game { 0 };   // The game it is playing
+};
+
+Position ToPosition(const Point& point) { return { point.x, point.y }; }
+
+}
+
+PYBIND11_MODULE(_core, m)
+{
+    m.doc() = "The game and the Pac-men that are written in C++";
+
+    py::class_<Game>(m, "Game")
+        .def(py::init([](const std::string& layout, const std::string& ghosts,
+                         const std::mt19937::result_type seed, const std::size_t scaredTicks,
+                         const int foodScore, const int ghostScore, const int movementCost) {
+                 return std::make_unique<Game>(
+                     layout, ghosts, GameConfig { scaredTicks, foodScore, ghostScore, movementCost },
+                     seed);
+             }),
+             py::arg("layout"), py::arg("ghosts") = "random", py::kw_only(), py::arg("seed") = 0,
+             py::arg("scared_ticks") = GameConfig().scaredTick,
+             py::arg("food_score") = GameConfig().foodEatingScore,
+             py::arg("ghost_score") = GameConfig().ghostEatingScore,
+             py::arg("movement_cost") = GameConfig().movementCost)
+        .def("reset", &Game::Reset, py::arg("seed"),
+             "Start again. The same seed gives the same ghosts.")
+        .def("step", &Game::Step, py::arg("action"), "Move Pac-man and all ghosts.")
+        .def("observation", &Game::Observation)
+        .def("action_mask", &Game::ActionMask)
+        .def("__str__", &Game::Text)
+        .def_property_readonly("width", [](const Game& g) { return g.World().layout.Width(); })
+        .def_property_readonly("height", [](const Game& g) { return g.World().layout.Height(); })
+        .def_property_readonly("score", [](const Game& g) { return g.World().gameState.score; })
+        .def_property_readonly("won", [](const Game& g) { return g.World().gameState.Won(); })
+        .def_property_readonly("lost", [](const Game& g) { return g.World().gameState.Lost(); })
+        .def_property_readonly("over", [](const Game& g) { return g.World().gameState.Over(); })
+        .def_property_readonly("food_left",
+                               [](const Game& g) { return g.World().food.CountOtherValues(); })
+        .def_property_readonly("scared_timer", [](const Game& g) { return g.World().scaredTimer; })
+        .def_property_readonly("ticks", &Game::Ticks)
+        .def_property_readonly(
+            "pacman", [](const Game& g) { return ToPosition(g.World().pacman.point); },
+            "Position (x, y) of Pac-man")
+        .def_property_readonly("ghosts", &Game::GhostPositions, "Positions (x, y) of all ghosts");
+
+    py::class_<BuiltInPacman>(m, "Pacman")
+        .def(py::init<const std::string&, const std::optional<double>&>(), py::arg("name"),
+             py::arg("time_limit") = py::none(),
+             "Name and settings of a Pac-man, such as simulation:horizon=20, and how many seconds "
+             "it may think about a move.")
+        .def("act", &BuiltInPacman::Act, py::arg("game"), "Which action it takes next");
+
+    m.def("pacman_names", &PacmanNames);
+    m.def("ghost_names", &GhostNames);
+    m.def(
+        "win_rate_interval",
+        [](const std::size_t won, const std::size_t games) {
+            const auto interval = WinRateInterval(won, games);
+            return std::make_pair(interval.low, interval.high);
+        },
+        py::arg("won"), py::arg("games"),
+        "Where the real win rate is with a confidence of 95%");
+
+    // Only used by __init__.py, which knows where the default weights are.
+    m.def("_register_q_learning", [](const std::string& defaultWeights) {
+        RegisterPacman("q_learning", [defaultWeights](AgentSettings& settings) {
+            auto fileName = defaultWeights;
+            settings.Read("weights", fileName);
+            return std::make_unique<QLearningPacmanImpl>(true, LoadWeights(fileName));
+        });
+    });
+}

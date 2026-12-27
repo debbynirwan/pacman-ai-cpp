@@ -15,8 +15,6 @@
  */
 #pragma once
 
-#include <string>
-
 #include "agent.h"
 #include "game_config.h"
 #include "game_state.h"
@@ -25,11 +23,6 @@ class AgentRules {
 public:
     AgentRules(const GameConfig& config)
         : m_config(config)
-    {
-    }
-
-    AgentRules(const std::string& cfg)
-        : AgentRules(LoadGameConfig(cfg))
     {
     }
 

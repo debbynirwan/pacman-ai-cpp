@@ -26,7 +26,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-tidy libgtest-dev libspdlog-dev libyaml-cpp-dev ${{ matrix.qt }}
+          sudo apt-get install -y clang-tidy libgtest-dev libspdlog-dev libyaml-cpp-dev python3-dev python3-venv ${{ matrix.qt }}
       - name: Build
         run: |
           cmake -S . -B build -DENABLE_CLANG_TIDY=${{ matrix.clang_tidy }}
@@ -52,3 +52,8 @@ jobs:
           ./training/compare -n 20 -w weights.txt layout_files q_learning tfd nearest_food
           ./training/compare -n 2 -g mixed layout_files/medium_5_ghosts.lay simulation
           ./training/compare -n 5 -t 20 -g chase:skill=0.5 layout_files/medium_5_ghosts.lay simulation:simulations=50 q_learning:weights=weights.txt
+      - name: Test the Python package
+        run: |
+          python3 -m venv venv
+          venv/bin/pip install ".[test]"
+          PACMAN_COMPARE="$PWD/build/training/compare" venv/bin/python -m pytest

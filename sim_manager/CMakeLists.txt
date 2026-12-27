@@ -14,6 +14,7 @@ target_link_libraries(sim_manager
     PRIVATE utilities
             display
             game
+            game_config
             layout
             agent
             spdlog::spdlog

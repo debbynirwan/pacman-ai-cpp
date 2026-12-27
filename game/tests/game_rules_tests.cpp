@@ -20,7 +20,7 @@
 class GameRulesTest : public ::testing::Test {
 public:
     GameRulesTest()
-        : gameRules("game_rules.lay", "../../configs/configs.yaml")
+        : gameRules("game_rules.lay", LoadGameConfig("../../configs/configs.yaml"))
     {
     }   // 20 x 5
 

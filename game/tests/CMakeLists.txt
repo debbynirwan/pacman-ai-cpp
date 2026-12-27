@@ -10,6 +10,7 @@ target_link_libraries(agent_rules_tests
                         layout
                         utilities
                         game
+                        game_config
                         Threads::Threads)
 
 target_link_libraries(game_rules_tests 
@@ -17,6 +18,7 @@ target_link_libraries(game_rules_tests
                         layout
                         utilities
                         game
+                        game_config
                         Threads::Threads)
 
 

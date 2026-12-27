@@ -33,7 +33,7 @@ void Advance(WorldState& worldState, const AgentActions& agentActions);
 
 class GameRules {
 public:
-    GameRules(const std::string& layoutFile, const std::string& cfg);
+    GameRules(const std::string& layoutFile, const GameConfig& config);
 
     const WorldState& Tick(const AgentActions& agentActions);
     const Layout& GetLayout() const { return m_worldState.layout; }

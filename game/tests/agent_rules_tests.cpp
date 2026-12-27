@@ -21,8 +21,8 @@
 class AgentRulesTest : public ::testing::Test {
 public:
     AgentRulesTest()
-        : pacmanRules("../../configs/configs.yaml")
-        , ghostRules("../../configs/configs.yaml")
+        : pacmanRules(LoadGameConfig("../../configs/configs.yaml"))
+        , ghostRules(LoadGameConfig("../../configs/configs.yaml"))
         , worldState("agent_rules.lay")
     {
     }   // 20 x 5
