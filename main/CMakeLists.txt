@@ -18,6 +18,3 @@ target_link_libraries(pacman
             agent
             spdlog::spdlog
             Qt${QT_VERSION_MAJOR}::Widgets)
-
-file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/../layout_files/ DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/../layout_files)
-file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/../configs/ DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/../configs)

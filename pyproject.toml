@@ -1,0 +1,34 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.12"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "pacman-ai-cpp"
+version = "0.1.0"
+description = "Pac-Man for training and comparing agents"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = ["gymnasium>=1.0", "numpy>=1.23"]
+
+[project.optional-dependencies]
+examples = ["stable-baselines3>=2.4"]
+test = ["pytest>=7"]
+
+[project.urls]
+Repository = "https://github.com/debbynirwan/pacman-ai-cpp"
+
+[tool.scikit-build]
+minimum-version = "0.10"
+cmake.build-type = "Release"
+wheel.packages = ["python/pacman_ai"]
+sdist.exclude = [".github", "display", "main", "sim_manager"]
+
+[tool.scikit-build.cmake.define]
+BUILD_DISPLAY = false
+BUILD_PYTHON = true
+BUILD_TESTING = false
+BUILD_TOOLS = false
+
+[tool.pytest.ini_options]
+testpaths = ["python/tests"]

@@ -20,6 +20,7 @@
 #include <iostream>
 #include <stdexcept>
 
+#include "game_config.h"
 #include "pacman_factory.h"
 #include "sim_manager.h"
 
@@ -28,7 +29,7 @@ SimulationManager::SimulationManager(const std::string& layoutFile, const std::s
                                      const bool autoExit)
     : m_generator(std::random_device {}())
     , m_pacman(MakePacman(pacmanName))
-    , m_gameRules(layoutFile, configFile)
+    , m_gameRules(layoutFile, LoadGameConfig(configFile))
     , m_tickTimer(nullptr)
     , m_display(display::MakeDisplay(display::DisplayType::GUI, m_gameRules.GetLayout()))
     , m_newWorldState(m_gameRules.GetCurrentWorldState())

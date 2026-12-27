@@ -22,8 +22,10 @@ target_link_libraries(training
            utilities
            Threads::Threads)
 
-add_executable(train train.cpp)
-target_link_libraries(train PRIVATE training)
+if(BUILD_TOOLS)
+    add_executable(train train.cpp)
+    target_link_libraries(train PRIVATE training game_config)
 
-add_executable(compare compare.cpp)
-target_link_libraries(compare PRIVATE training)
+    add_executable(compare compare.cpp)
+    target_link_libraries(compare PRIVATE training game_config)
+endif()
