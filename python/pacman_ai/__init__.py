@@ -27,6 +27,7 @@ __all__ = [
     "Game",
     "Pacman",
     "PacmanEnv",
+    "PacmanVectorEnv",
     "evaluate",
     "ghost_names",
     "layouts",
@@ -50,5 +51,10 @@ class Action(IntEnum):
 
 from .env import PacmanEnv, layouts  # noqa: E402
 from .evaluation import Evaluation, evaluate  # noqa: E402
+from .vector_env import PacmanVectorEnv  # noqa: E402
 
-gymnasium.register(id="pacman_ai/Pacman-v0", entry_point="pacman_ai.env:PacmanEnv")
+gymnasium.register(
+    id="pacman_ai/Pacman-v0",
+    entry_point="pacman_ai.env:PacmanEnv",
+    vector_entry_point="pacman_ai.vector_env:PacmanVectorEnv",
+)

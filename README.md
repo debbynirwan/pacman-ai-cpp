@@ -304,6 +304,44 @@ Pac-man sees six pictures of the map: walls, food, capsules, itself, dangerous g
     print(evaluate(lambda observation, action_mask: my_network(observation), ghosts="chase"))
     print(evaluate("simulation", ghosts="chase", games=50))
 
+### Play many games at once
+Most agents learn from many games at the same time. `PacmanVectorEnv` plays the same games as [SyncVectorEnv](https://gymnasium.farama.org/api/vector/sync_vector_env/) with many `PacmanEnv`, but is about 2 to 4 times as fast. If there are hundreds of games, use `jobs` to play them in several threads, which is even faster. For a few games, threads make it slower:
+
+    from pacman_ai import PacmanVectorEnv
+
+    envs = PacmanVectorEnv(256, "medium_5_ghosts", ghosts="mixed", jobs=4)
+    observations, info = envs.reset(seed=1)
+    for _ in range(1000):
+        actions = my_network(observations, info["action_mask"])
+        observations, rewards, terminated, truncated, info = envs.step(actions)
+
+Games that are over start again by themselves, see [vector_env.py](python/pacman_ai/vector_env.py). You can also make it with `gymnasium.make_vec("pacman_ai/Pacman-v0", num_envs=256)`. Stable-Baselines3 has its own interface for many games, so use its `make_vec_env` with `PacmanEnv` instead.
+
+### Look ahead
+Agents that plan, such as Monte Carlo tree search, try moves before they choose one. `game.copy()` makes another game in the same state, so that you can play on without changing the real one:
+
+    import numpy as np
+    from pacman_ai import Pacman
+
+    guide = Pacman("nearest_food")
+
+    def look_ahead(game):
+        results = np.full(5, -np.inf)
+        for action in np.flatnonzero(game.action_mask()):
+            results[action] = 0
+            for seed in range(10):
+                copy = game.copy(seed)
+                copy.step(action)
+                while not copy.over and copy.ticks < game.ticks + 20:
+                    copy.step(guide.act(copy))
+                results[action] += copy.score - 1000 * copy.lost
+        return results.argmax()
+
+The ghosts of a copy make the same random choices as those of the real game would, unless you use a seed. Always use one if your agent looks ahead: otherwise it knows what the ghosts will do, and its results mean nothing. If Pac-man has limited sight, a copy also knows where the hidden ghosts are, but your agent must not use that.
+
+`PacmanEnv` has its game in `env.game`, and you can copy the environment itself with `copy.deepcopy(env)`.
+
+### Train and play
 [train_ppo.py](python/examples/train_ppo.py) trains a neural network with [Stable-Baselines3](https://stable-baselines3.readthedocs.io/). After less than two minutes on a laptop, it wins about 70% of the games on the smallest map against random ghosts. That is less than `nearest_food` wins there, so there is a lot to improve:
 
     pip install ".[examples]"

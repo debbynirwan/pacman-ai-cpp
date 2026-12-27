@@ -11,6 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import copy
 import os
 import subprocess
 
@@ -181,6 +182,75 @@ def test_same_seed_gives_same_game():
     assert play(1) == play(1)
     assert play(1) != play(2)
     assert play(1, game_seed=5) == play(2, game_seed=5)
+
+
+def play_on(game, steps=40):
+    """What happens if Pac-man walks around in circles from now on"""
+    states = []
+    for step in range(steps):
+        if game.over:
+            break
+        game.step(1 + step % 4)
+        states.append((str(game), game.score, game.ticks, game.won, game.lost))
+    return states
+
+
+@pytest.mark.parametrize("ghosts", pacman_ai.ghost_names())
+@pytest.mark.parametrize("make_copy", [Game.copy, copy.copy, copy.deepcopy])
+def test_copies_continue_in_the_same_way(ghosts, make_copy):
+    game = Game(find_layout("medium_5_ghosts"), ghosts, seed=3, sight=4)
+    play_on(game, 6)
+    before = str(game)
+    same = make_copy(game)
+    others = [game.copy(seed) for seed in (1, 1, 2)]
+
+    # They do not change each other, even if they are played in turns.
+    assert str(same) == before and same.ticks == 6
+    after = play_on(same)
+    assert str(game) == before and game.ticks == 6
+    futures = [play_on(other) for other in others]
+    assert futures[0] == futures[1] != futures[2]
+    assert after not in futures
+    assert play_on(game) == after
+
+    # A copy can also start again.
+    game.reset(9)
+    same.reset(9)
+    assert play_on(same) == play_on(game)
+
+
+def test_copies_outlive_the_original():
+    game = Game(find_layout("small_2_ghosts"), "learned", seed=1)
+    expected = play_on(game.copy())
+    same = game.copy()
+    del game
+
+    assert play_on(same) == expected
+
+
+def test_environments_can_be_copied():
+    env = PacmanEnv("small_2_ghosts", "mixed")
+    env.reset(seed=1)
+    same = copy.deepcopy(env)
+    for action in (1, 2, 3):
+        assert env.step(action)[1] == same.step(action)[1]
+    assert env.game.ghosts == same.game.ghosts
+    env.reset()
+    same.reset()
+    env.step(0)
+    same.step(0)
+    assert env.game.ghosts == same.game.ghosts
+
+
+def test_pacman_notices_copies():
+    game = Game(find_layout("small_2_ghosts"), "chase", seed=2)
+    pacman = Pacman("simulation:simulations=30")
+    pacman.act(game)
+
+    # It starts again, so that it thinks the same as one that has not played before.
+    new = Pacman("simulation:simulations=30")
+    assert pacman.act(game.copy()) == new.act(game)
+    assert np.array_equal(pacman.advantages(), new.advantages(), equal_nan=True)
 
 
 @pytest.mark.parametrize("name", pacman_ai.pacman_names())
