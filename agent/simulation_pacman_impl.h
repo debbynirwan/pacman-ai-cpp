@@ -27,7 +27,8 @@
 #include "ghost_factory.h"
 
 struct SimulationPacmanSettings {
-    // How many games to simulate at most before each move, and how many moves each of them takes
+    // How many games to simulate at most before each move, and how many moves each of them takes.
+    // It simulates less if there is not enough time.
     std::size_t simulations = 400;
     std::size_t horizon = 30;
 
@@ -68,6 +69,11 @@ public:
     SimulationPacmanImpl& operator=(const SimulationPacmanImpl&) = delete;
     SimulationPacmanImpl& operator=(SimulationPacmanImpl&&) = delete;
 
+    // Forgets everything about the game before, so that it plays like a new Pac-man.
+    void StartGame(const WorldState& start, const std::size_t id,
+                   const TimeLimit& timeLimit) override;
+
+    // Throws std::logic_error if the game has not been started.
     std::variant<Direction, Stop> GetAction(const WorldState& worldState,
                                             const std::size_t id) override;
 
@@ -93,7 +99,6 @@ private:
         Average advantage;   // How much better it is than the usual move
     };
 
-    void StartGame(const WorldState& worldState);
     void WatchGhosts(const WorldState& worldState);
     std::map<std::size_t, AgentImpl*> GuessGhosts();
     void Compare(const WorldState& worldState, const Action& usual,
@@ -107,6 +112,7 @@ private:
     std::mt19937 m_ghostGenerator;   // Used by the simulated ghosts
     std::map<std::string, Ghosts> m_ghosts;
     std::map<std::size_t, Belief> m_beliefs;
-    std::optional<WorldState> m_previous;
+    TimeLimit m_timeLimit;
+    std::optional<WorldState> m_previous;   // The last state it has seen
     Maze m_maze;
 };

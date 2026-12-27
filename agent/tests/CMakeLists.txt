@@ -1,3 +1,15 @@
+add_executable(agent_settings_tests
+               agent_settings_tests.cpp)
+
+target_link_libraries(agent_settings_tests PRIVATE
+                      GTest::GTest
+                      agent
+                      Threads::Threads)
+
+add_test(agent_settings_tests agent_settings_tests
+         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+
 add_executable(agent_utils_tests
                agent_utils_tests.cpp)
 

@@ -24,25 +24,39 @@
 #include <vector>
 
 #include "agent_impl.h"
+#include "agent_settings.h"
 #include "game_rules.h"
 
 // Makes the ghost with this id. All its random choices should come from the generator, so that the
 // same seed gives the same game. The generator lives longer than the ghost.
+//
+// The simulation Pac-man also asks ghosts what they would do in games that it only imagines. If
+// your ghosts remember something, these games get mixed up.
 using GhostMaker
     = std::function<std::unique_ptr<AgentImpl>(const std::size_t id, std::mt19937& generator)>;
+
+// Makes a ghost that has settings. It has to read all of them, no matter which id the ghost has.
+using GhostMakerWithSettings = std::function<std::unique_ptr<AgentImpl>(
+    const std::size_t id, std::mt19937& generator, AgentSettings& settings)>;
 
 using Ghosts = std::map<std::size_t, std::unique_ptr<AgentImpl>>;
 
 // Adds your own ghosts, so that they can be chosen by name on the command line. Names are not case
-// sensitive. Throws std::invalid_argument if the name is empty or already used.
+// sensitive. Throws std::invalid_argument if the name is empty, has a colon or is already used.
 void RegisterGhosts(const std::string& name, const GhostMaker& maker);
+void RegisterGhosts(const std::string& name, const GhostMakerWithSettings& maker);
 
 // The names of all ghosts that can be made, including the built-in ones.
 std::vector<std::string> GhostNames();
 
-// Makes all ghosts of this world. The generator must live longer than they do. Throws
-// std::invalid_argument if there are no ghosts with this name.
-Ghosts MakeGhosts(const std::string& name, const WorldState& worldState, std::mt19937& generator);
+// Makes all ghosts of this world from their name and settings, see AgentSettings. The generator
+// must live longer than they do. Throws std::invalid_argument if there are no ghosts with this
+// name or the settings are wrong.
+Ghosts MakeGhosts(const std::string& description, const WorldState& worldState,
+                  std::mt19937& generator);
+
+// Tells all ghosts that a new game starts.
+void StartGame(const Ghosts& ghosts, const WorldState& start, const TimeLimit& timeLimit);
 
 // What all ghosts want to do next
 AgentActions GhostActions(const Ghosts& ghosts, const WorldState& worldState);

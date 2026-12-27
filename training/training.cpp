@@ -77,8 +77,11 @@ GameResult ResultOf(const WorldState& worldState, const std::size_t ticks)
 }
 
 GameResult PlayGame(WorldState worldState, AgentImpl& pacman, const Ghosts& ghosts,
-                    const std::size_t maxTicks)
+                    const std::size_t maxTicks, const TimeLimit& timeLimit)
 {
+    pacman.StartGame(worldState, 0, timeLimit);
+    StartGame(ghosts, worldState, timeLimit);
+
     std::size_t ticks = 0;
     for (; ticks < maxTicks && !worldState.gameState.Over(); ticks++) {
         auto actions = GhostActions(ghosts, worldState);
@@ -111,6 +114,7 @@ Weights Train(const std::vector<WorldState>& starts, const TrainingSettings& set
         const double exploration = settings.exploration * left;
 
         auto world = starts.at(game % starts.size());
+        StartGame(ghosts.at(game % starts.size()), world, {});
         auto moves = PossibleMoves(world, weights);
         std::size_t ticks = 0;
         for (; ticks < settings.maxTicks && !world.gameState.Over(); ticks++) {

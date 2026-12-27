@@ -16,9 +16,14 @@
 
 #pragma once
 
+#include <cstddef>
+#include <variant>
+
 #include "agent.h"
+#include "deadline.h"
 #include "game_state.h"
 
+// Implement this to write your own Pac-man or ghosts.
 class AgentImpl {
 public:
     AgentImpl(const bool pacman)
@@ -28,6 +33,15 @@ public:
 
     virtual ~AgentImpl() { }
 
+    // Called before the first move of every game. Implement it if the agent remembers something
+    // about a game, or needs time to think about its moves: it should not think longer than the
+    // time limit about each of them, see Deadline. Nobody stops it if it does.
+    virtual void StartGame(const WorldState& /*start*/, const std::size_t /*id*/,
+                           const TimeLimit& /*timeLimit*/)
+    {
+    }
+
+    // Decides what the agent with this id does next. Pac-man has id 0.
     virtual std::variant<Direction, Stop> GetAction(const WorldState& worldState,
                                                     const std::size_t id)
         = 0;

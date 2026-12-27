@@ -16,10 +16,15 @@
 #include "benchmark.h"
 #include "distances.h"
 #include "ghost_factory.h"
+#include "pacman_factory.h"
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <memory>
+#include <random>
 #include <stdexcept>
+#include <thread>
 
 namespace {
 
@@ -175,6 +180,68 @@ TEST(PlayTest, HuntersAreHarderThanRandomGhosts)
         WithGames(300, 2));
 
     EXPECT_GT(scores.at(0).won, scores.at(1).won + 100);
+}
+
+TEST(PlayTest, TellsAgentsAboutGamesAndTheTimeLimit)
+{
+    // Finds out what an agent is told
+    struct Log {
+        std::size_t starts = 0;
+        std::size_t movesBeforeStart = 0;
+        TimeLimit timeLimit {};
+    };
+    class LoggingAgent : public AgentImpl {
+    public:
+        LoggingAgent(const bool pacman, Log& log)
+            : AgentImpl(pacman)
+            , m_log(&log)
+        {
+        }
+
+        void StartGame(const WorldState& start, const std::size_t id,
+                       const TimeLimit& timeLimit) override
+        {
+            EXPECT_EQ(IsPacman(), id == 0);
+            EXPECT_EQ(start.gameState.score, 0);
+            m_log->starts++;
+            m_log->timeLimit = timeLimit;
+        }
+
+        std::variant<Direction, Stop> GetAction(const WorldState& /*worldState*/,
+                                                const std::size_t /*id*/) override
+        {
+            m_log->movesBeforeStart += m_log->starts == 0 ? 1 : 0;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            return Direction::EAST;
+        }
+
+    private:
+        Log* m_log;
+    };
+
+    Log pacman;
+    Log ghosts;
+    RegisterPacman("logging", [&pacman] { return std::make_unique<LoggingAgent>(true, pacman); });
+    RegisterGhosts("logging", [&ghosts](const std::size_t /*id*/, std::mt19937& /*generator*/) {
+        return std::make_unique<LoggingAgent>(false, ghosts);
+    });
+
+    const auto world = MakeWorld("%%%%%%%%\n%P..%GG%\n%%%%%%%%\n");
+    auto settings = WithGames(3);
+    const Match match { world, "logging", "logging" };
+    EXPECT_EQ(Play({ match }, settings).at(0).lateMoves, 0);
+    EXPECT_EQ(pacman.starts, 3);
+    EXPECT_EQ(ghosts.starts, 6);
+    EXPECT_FALSE(pacman.timeLimit);
+
+    settings.timeLimit = std::chrono::milliseconds(1);
+    EXPECT_EQ(Play({ match }, settings).at(0).lateMoves, 6);
+    EXPECT_EQ(pacman.timeLimit, settings.timeLimit);
+    EXPECT_EQ(ghosts.timeLimit, settings.timeLimit);
+
+    settings.timeLimit = std::chrono::minutes(1);
+    EXPECT_EQ(Play({ match }, settings).at(0).lateMoves, 0);
+    EXPECT_EQ(pacman.movesBeforeStart + ghosts.movesBeforeStart, 0);
 }
 
 TEST(PlayTest, RejectsUnknownNames)

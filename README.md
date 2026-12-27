@@ -48,7 +48,7 @@ To build the application, from the root directory, execute:
      cmake ..
      make
 
-This makes an optimized build. To debug it, execute ```cmake -DCMAKE_BUILD_TYPE=Debug ..``` instead. The `simulation` Pac-man then thinks too long to play at normal speed.
+This makes an optimized build. To debug it, execute ```cmake -DCMAKE_BUILD_TYPE=Debug ..``` instead. The `simulation` Pac-man then has less time to simulate, and plays worse.
 
 To run the unit tests, execute ```ctest``` in the same directory.
 
@@ -69,7 +69,7 @@ Choose who to play against with `-g`:
 * `ambush`, see [hunting_ghost_impl.cpp](agent/hunting_ghost_impl.cpp). They block Pac-man's ways out, each a different one, and chase it when they are near.
 * `mixed`: the first one chases, the second one ambushes, the third one moves randomly, and so on.
 
-Ghosts that hunt make a random move 20% of the time, and run away while they are scared. You can change this with `HuntingGhostSettings` in [hunting_ghost_impl.h](agent/hunting_ghost_impl.h). To add your own ghosts, call `RegisterGhosts()` from [ghost_factory.h](agent/ghost_factory.h), just like `RegisterPacman()` for your own Pac-man.
+Ghosts that hunt make a random move 20% of the time, and run away while they are scared. You can change this with [settings](#settings). To add your own ghosts, call `RegisterGhosts()` from [ghost_factory.h](agent/ghost_factory.h), just like `RegisterPacman()` for your own Pac-man.
 
 ## Maps
 The maps are in [layout_files](layout_files). Do not train on those in [layout_files/test](layout_files/test), so that they show how well your Pac-man plays on maps that it has never seen.
@@ -92,6 +92,18 @@ To execute an example after building it, you can simply execute this in the buil
 
 random is your pac-man algorithm's name, and chase is the kind of ghosts. Execute `./main/pacman --help` to see all options.
 
+## Settings
+Pac-men and ghosts can have settings. Write them after the name, wherever you can choose one:
+
+    ./main/pacman -l ./layout_files/medium_5_ghosts.lay -p simulation:horizon=20,futures=50 -g chase:skill=1
+
+| Name | Settings |
+|---|---|
+| `simulation` | `simulations`, `horizon`, `futures`, `certainty`, `risk_per_food`, `samples`, `seed`, see [simulation_pacman_impl.h](agent/simulation_pacman_impl.h) |
+| `tfd` | `horizon`, `risk_discount`, `max_tried_moves`, `danger_distance`, see [tfd_pacman_impl.h](agent/tfd_pacman_impl.h) |
+| `q_learning` | `weights`, which is the file with what it has learned |
+| `chase`, `ambush`, `mixed` | `skill`, `ambush_distance`, see [hunting_ghost_impl.h](agent/hunting_ghost_impl.h) |
+
 ## How the `tfd` Pac-man works
 The planner breaks a task down into smaller ones until only moves are left. It tries the ways to do a task in this order:
 
@@ -100,7 +112,7 @@ The planner breaks a task down into smaller ones until only moves are left. It t
 | play | stop at the end of the plan; go to a capsule if a ghost is near, then play; go to the nearest food in one of the directions, then play; escape, then play |
 | go to | stop at the target; move one step closer, then go to the target |
 
-A move fails if it makes it too likely that a ghost catches Pac-man, and then the planner goes back and tries something else. To estimate this, Pac-man assumes that ghosts move randomly. Because nobody knows what they really do, Pac-man only does the first move and then makes a new plan. You can change how careful it is and how far it plans ahead with `TfdPacmanSettings` in [tfd_pacman_impl.h](agent/tfd_pacman_impl.h).
+A move fails if it makes it too likely that a ghost catches Pac-man, and then the planner goes back and tries something else. To estimate this, Pac-man assumes that ghosts move randomly. Because nobody knows what they really do, Pac-man only does the first move and then makes a new plan. You can change how far it plans ahead with [settings](#settings), and how much risk it accepts with `TfdPacmanSettings` in [tfd_pacman_impl.h](agent/tfd_pacman_impl.h).
 
 ## How the `q_learning` Pac-man works
 It uses approximate Q-learning. Pac-man describes each move with a few numbers, such as how near the next food is, how many ghosts are close and whether they can trap it. The value of a move is the sum of these numbers, each multiplied by a weight, and Pac-man makes the move with the highest value.
@@ -134,7 +146,7 @@ Before each move, it plays many short games against itself:
 
 To simulate ghosts, it has to know how they move. It knows all kinds of ghosts in [ghost_factory.h](agent/ghost_factory.h), including your own, but nobody tells it which of them it plays against. It finds out by watching them: after each move, it asks every kind what it would have done, and those that agree with what the ghost really did become more likely.
 
-It does not have to be trained. You can change how many games it simulates, how far it looks ahead and how careful it is with `SimulationPacmanSettings` in [simulation_pacman_impl.h](agent/simulation_pacman_impl.h).
+It does not have to be trained. You can change how many games it simulates, how far it looks ahead and how careful it is with [settings](#settings). It expects that ghosts have their default settings.
 
 ## Compare Pac-men
 This plays 1,000 games with each Pac-man on every map against all kinds of ghosts, without a display:
@@ -148,6 +160,12 @@ It shows how many games they win, how sure that is, and how long they think abou
 
 To play less, choose a single map instead of the directory, the ghosts with `-g`, or the number of games with `-n`. It plays as many games at the same time as your computer has cores, so use `-j 1` if you want to measure the time. The `simulation` Pac-man thinks much longer than the others, so play fewer games with it, for example with `-n 50`. Execute it without arguments to see all options.
 
+Compare a Pac-man with itself to find the best settings:
+
+    ./training/compare -n 200 ./layout_files/medium_5_ghosts.lay tfd tfd:horizon=4 tfd:horizon=12
+
+With `-t`, Pac-man may only think for some milliseconds about each move. `compare` does not stop it if it thinks longer, but shows how many moves were late. Do not play too many games at the same time then, because they take time from each other.
+
 ## Write your own Pac-man Implementation
 1. Implement `GetAction` of [AgentImpl](agent/agent_impl.h). It receives the state of the world and returns what Pac-man does next.
 2. Add your source files to [agent/CMakeLists.txt](agent/CMakeLists.txt).
@@ -156,6 +174,28 @@ To play less, choose a single map instead of the directory, the ghosts with `-g`
        RegisterPacman("my_pacman", [] { return std::make_unique<MyPacman>(true); });
 
    Do the same in [compare.cpp](training/compare.cpp) to compare it with the others.
+
+If it remembers something about the game, or needs time to think, also implement `StartGame`. It is called before the first move of every game, and tells Pac-man how long it may think about a move. In the display, this is a quarter of `tick_period`. `Deadline` tells you when to stop:
+
+    void StartGame(const WorldState& start, const std::size_t id, const TimeLimit& timeLimit) override
+    {
+        m_visited.clear();
+        m_timeLimit = timeLimit;
+    }
+
+    std::variant<Direction, Stop> GetAction(const WorldState& worldState, const std::size_t id) override
+    {
+        const Deadline deadline(m_timeLimit);
+        while (!deadline.Passed())
+            // look for a better move
+
+If it has settings, read them when you make it. Everything that is not set keeps its value, and wrong names or values are reported:
+
+    RegisterPacman("my_pacman", [](AgentSettings& settings) {
+        int depth = 5;
+        settings.Read("depth", depth);
+        return std::make_unique<MyPacman>(true, depth);
+    });
 
 To look ahead, use `NextState` of [game_rules.h](game/game_rules.h). It tells you what the world looks like after some actions, without changing the running game:
 

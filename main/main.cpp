@@ -69,7 +69,8 @@ Options GetOptions(QApplication& app)
     QCommandLineOption pacmanNameOption(
         QStringList() << "p"
                       << "pacman-name",
-        QCoreApplication::translate("main", "Choose pacman agent to run <pacman name>."),
+        QCoreApplication::translate("main", "Choose pacman agent to run <pacman name>. It can "
+                                            "have settings, like simulation:horizon=20."),
         QCoreApplication::translate("main", "pacman name"));
     parser.addOption(pacmanNameOption);
 
@@ -79,7 +80,8 @@ Options GetOptions(QApplication& app)
     QCommandLineOption ghostsNameOption(
         QStringList() << "g"
                       << "ghosts",
-        QCoreApplication::translate("main", "Choose ghosts to play against: %1.")
+        QCoreApplication::translate("main", "Choose ghosts to play against: %1. They can have "
+                                            "settings, like chase:skill=1.")
             .arg(ghostNames.join(", ")),
         QCoreApplication::translate("main", "ghosts name"), "random");
     parser.addOption(ghostsNameOption);
@@ -131,8 +133,10 @@ try {
     auto options = GetOptions(app);
 
     // Call RegisterPacman() and RegisterGhosts() here to add your own Pac-man and ghosts.
-    RegisterPacman("q_learning", [&options] {
-        return std::make_unique<QLearningPacmanImpl>(true, LoadWeights(options.weightsFileName));
+    RegisterPacman("q_learning", [&options](AgentSettings& settings) {
+        auto fileName = options.weightsFileName;
+        settings.Read("weights", fileName);
+        return std::make_unique<QLearningPacmanImpl>(true, LoadWeights(fileName));
     });
 
     spdlog::info("Starting pacman-ai-cpp. Pacman Agent is {}, ghosts are {}", options.pacmanName,
