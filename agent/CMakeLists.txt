@@ -8,6 +8,8 @@ add_library(agent)
 
 target_sources(agent
     PRIVATE agent_utils.cpp
+            ghost_factory.cpp
+            hunting_ghost_impl.cpp
             nearest_food_pacman_impl.cpp
             pacman_factory.cpp
             q_learning_pacman_impl.cpp

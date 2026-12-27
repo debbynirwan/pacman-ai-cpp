@@ -18,16 +18,19 @@
 #include <QTimer>
 #include <map>
 #include <memory>
+#include <random>
 
 #include "agent_impl.h"
 #include "display.h"
 #include "game_rules.h"
+#include "ghost_factory.h"
 
 class SimulationManager : public QObject {
     Q_OBJECT
 public:
     SimulationManager(const std::string& layoutFile, const std::string& pacmanName,
-                      const std::string& configFile, const bool autoExit);
+                      const std::string& ghostsName, const std::string& configFile,
+                      const bool autoExit);
     void Start();
     void Stop();
 
@@ -35,12 +38,14 @@ public slots:
     void Tick();
 
 private:
-    std::map<std::size_t, std::shared_ptr<AgentImpl>> m_agentImpls;
+    std::mt19937 m_generator;   // Used by the ghosts
+    std::unique_ptr<AgentImpl> m_pacman;
+    Ghosts m_ghosts;
     GameRules m_gameRules;
     QTimer* m_tickTimer;
     std::shared_ptr<display::DisplayInterface> m_display;
     WorldState m_newWorldState;
-    std::map<std::size_t, Action> m_agentActions;
+    AgentActions m_agentActions;
     bool m_autoExit;
     int m_tickPeriod;
     bool m_onlyDisplay;

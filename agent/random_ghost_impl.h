@@ -15,11 +15,18 @@
  */
 #pragma once
 
+#include <random>
+
 #include "agent_impl.h"
 
+// Moves in a random direction.
 class RandomGhostImpl : public AgentImpl {
 public:
-    RandomGhostImpl(const bool controlled);
-    virtual std::variant<Direction, Stop> GetAction(const WorldState& worldState,
-                                                    const std::size_t id) override;
+    // The generator must live longer than the ghost.
+    RandomGhostImpl(const bool controlled, std::mt19937& generator);
+    std::variant<Direction, Stop> GetAction(const WorldState& worldState,
+                                            const std::size_t id) override;
+
+private:
+    std::mt19937* m_generator;
 };

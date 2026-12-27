@@ -19,14 +19,14 @@
 #include <iostream>
 #include <stdexcept>
 
-#include "agent_utils.h"
 #include "pacman_factory.h"
-#include "random_ghost_impl.h"
 #include "sim_manager.h"
 
 SimulationManager::SimulationManager(const std::string& layoutFile, const std::string& pacmanName,
-                                     const std::string& configFile, const bool autoExit)
-    : m_agentImpls()
+                                     const std::string& ghostsName, const std::string& configFile,
+                                     const bool autoExit)
+    : m_generator(std::random_device {}())
+    , m_pacman(MakePacman(pacmanName))
     , m_gameRules(layoutFile, configFile)
     , m_tickTimer(nullptr)
     , m_display(display::MakeDisplay(display::DisplayType::GUI, m_gameRules.GetLayout()))
@@ -38,9 +38,10 @@ SimulationManager::SimulationManager(const std::string& layoutFile, const std::s
 {
     spdlog::debug("Game created with:\n"
                   "pacman: {}\n"
+                  "ghosts: {}\n"
                   "layout: {}\n"
                   "auto-exit: {}\n",
-                  pacmanName, layoutFile, autoExit);
+                  pacmanName, ghostsName, layoutFile, autoExit);
 
     const auto& initialWorldState = m_gameRules.GetCurrentWorldState();
 
@@ -49,8 +50,7 @@ SimulationManager::SimulationManager(const std::string& layoutFile, const std::s
     if (m_tickPeriod < DISPLAY_TICK_MULTIPLIER)
         throw std::invalid_argument("tick_period is too short in " + configFile);
 
-    m_agentImpls.insert({ 0, MakePacman(pacmanName) });
-    if (m_agentImpls[0] == nullptr) {
+    if (m_pacman == nullptr) {
         std::string names;
         for (const auto& name : PacmanNames())
             names += " " + name;
@@ -58,9 +58,7 @@ SimulationManager::SimulationManager(const std::string& layoutFile, const std::s
                                     + "\", choose one of:" + names);
     }
 
-    for (const auto& ghost : initialWorldState.ghosts) {
-        m_agentImpls.insert({ ghost.first, std::make_shared<RandomGhostImpl>(false) });
-    }
+    m_ghosts = MakeGhosts(ghostsName, initialWorldState, m_generator);
 
     m_tickTimer = new QTimer(this);   // NOLINT
     connect(m_tickTimer, SIGNAL(timeout()), this, SLOT(Tick()));
@@ -127,8 +125,7 @@ bool SimulationManager::Lost() const
 
 void SimulationManager::UpdateActions()
 {
-    for (auto& [id, agent_impl] : m_agentImpls) {
-        auto action = agent_impl->GetAction(m_gameRules.GetCurrentWorldState(), id);
-        m_agentActions.insert({ id, action });
-    }
+    const auto& worldState = m_gameRules.GetCurrentWorldState();
+    m_agentActions = GhostActions(m_ghosts, worldState);
+    m_agentActions.insert({ 0, m_pacman->GetAction(worldState, 0) });
 }

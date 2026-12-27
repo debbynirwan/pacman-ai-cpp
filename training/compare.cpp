@@ -13,97 +13,112 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#include <chrono>
+#include <algorithm>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
+#include <iomanip>
 #include <iostream>
 #include <memory>
-#include <random>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <unistd.h>
+#include <vector>
 
 #include "arguments.h"
+#include "benchmark.h"
 #include "game_config.h"
+#include "ghost_factory.h"
 #include "pacman_factory.h"
-#include "training.h"
+#include "q_learning_pacman_impl.h"
 
 namespace {
 
 constexpr const char* Usage
     = "Usage: compare [options] <layout> <pacman name>...\n"
-      "Plays the same number of games with each Pac-man, and shows how many it wins.\n"
-      "  -n <games>    how many games to play with each\n"
+      "Plays the same number of games with each Pac-man, and shows how many it wins. If the\n"
+      "layout is a directory, it plays on all layouts in it and its subdirectories.\n"
+      "  -n <games>    how many games to play with each on every layout against all ghosts\n"
       "  -s <seed>     start of the random numbers. The same seed gives the same ghosts.\n"
+      "  -g <ghosts>   who to play against. Repeat it to choose several. The default is all.\n"
+      "  -j <jobs>     how many games to play at the same time. Use 1 to measure the time.\n"
       "  -c <config>   rules of the game\n"
       "  -w <weights>  what the q_learning Pac-man has learned\n";
 
 constexpr double Percent = 100.0;
 constexpr double MillisecondsPerSecond = 1000.0;
 
-constexpr std::size_t DefaultGames = 1000;
-// Far away from the seeds that people usually train with
-constexpr std::size_t DefaultSeed = 1000000;
+constexpr int NameWidth = 24;
+constexpr int GhostsWidth = 9;
+constexpr int ResultWidth = 21;
+constexpr int NumberWidth = 14;
 
-struct Total {
-    std::size_t games = 0;
-    std::size_t won = 0;
-    std::size_t lost = 0;
-    double score = 0;
-    double ticks = 0;
-    double seconds = 0;
-};
-
-Total Play(const WorldState& start, const std::string& name, const std::size_t games,
-           const std::size_t seed)
+// For example 84.7 (83.6 - 85.8)
+std::string WinRate(const Score& score)
 {
-    const auto pacman = MakePacman(name);
-    if (pacman == nullptr)
-        throw std::invalid_argument("unknown pacman name \"" + name + "\"");
+    const auto interval = WinRateInterval(score.won, score.games);
+    std::ostringstream text;
+    text << std::fixed << std::setprecision(1)
+         << Percent * static_cast<double>(score.won) / static_cast<double>(score.games) << " ("
+         << Percent * interval.low << " - " << Percent * interval.high << ")";
 
-    Total total;
-    total.games = games;
-    const auto begin = std::chrono::steady_clock::now();
-    for (std::size_t game = 0; game < games; game++) {
-        // Every game has its own generator, so that it does not depend on the games before.
-        std::mt19937 generator(static_cast<std::mt19937::result_type>(seed + game));
-        const auto result = PlayGame(start, *pacman, generator);
-
-        total.won += result.won ? 1 : 0;
-        total.lost += result.lost ? 1 : 0;
-        total.score += result.score;
-        total.ticks += static_cast<double>(result.ticks);
-    }
-    total.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
-
-    return total;
+    return text.str();
 }
 
-void Show(const std::string& name, const Total& total)
+std::string MapName(const std::string& layout, const std::string& directory)
 {
-    const auto games = static_cast<double>(total.games);
-    std::cout << name << ": won " << total.won << " of " << total.games << " ("
-              << Percent * static_cast<double>(total.won) / games << "%), lost " << total.lost
-              << ", average score " << total.score / games << ", average ticks "
-              << total.ticks / games << ", " << MillisecondsPerSecond * total.seconds / total.ticks
-              << " ms per tick" << std::endl;
+    const std::filesystem::path path(layout);
+    const bool isInDirectory = std::filesystem::is_directory(directory);
+
+    return (isInDirectory ? path.lexically_relative(directory) : path.filename())
+        .replace_extension()
+        .string();
+}
+
+void ShowTimes(const std::vector<std::string>& pacmen, const std::vector<Score>& totals)
+{
+    std::cout << "\n"
+              << std::left << std::setw(NameWidth) << "Pac-man" << std::right
+              << std::setw(NumberWidth) << "ms per move" << std::setw(NumberWidth) << "longest move"
+              << std::setw(NumberWidth) << "average score" << std::setw(NumberWidth) << "moves"
+              << std::setw(NumberWidth) << "out of time" << "\n";
+
+    for (std::size_t i = 0; i < pacmen.size(); i++) {
+        const auto& total = totals.at(i);
+        const auto games = static_cast<double>(total.games);
+        const auto moves = static_cast<double>(std::max<std::size_t>(total.moves, 1));
+        std::cout << std::left << std::setw(NameWidth) << pacmen.at(i) << std::right << std::fixed
+                  << std::setprecision(4) << std::setw(NumberWidth)
+                  << MillisecondsPerSecond * total.seconds / moves << std::setprecision(1)
+                  << std::setw(NumberWidth) << MillisecondsPerSecond * total.longestMove
+                  << std::setprecision(0) << std::setw(NumberWidth) << total.points / games
+                  << std::setw(NumberWidth) << moves / games << std::setw(NumberWidth)
+                  << total.games - total.won - total.lost << "\n";
+    }
 }
 
 }
 
 int main(int argc, char** argv)
 try {
-    std::size_t games = DefaultGames;
-    std::size_t seed = DefaultSeed;
+    BenchmarkSettings settings;
+    settings.jobs = std::max(std::thread::hardware_concurrency(), 1U);
     GameConfig config;
+    std::vector<std::string> ghostNames;
     std::string weightsFile = "configs/q_learning_weights.txt";
 
     int option = 0;
-    while ((option = getopt(argc, argv, "n:s:c:w:")) != -1) {
+    while ((option = getopt(argc, argv, "n:s:g:j:c:w:")) != -1) {
         if (option == 'n')
-            games = ToNumber(optarg);
+            settings.games = ToNumber(optarg);
         else if (option == 's')
-            seed = ToNumber(optarg);
+            settings.seed = ToNumber(optarg);
+        else if (option == 'g')
+            ghostNames.emplace_back(optarg);
+        else if (option == 'j')
+            settings.jobs = ToNumber(optarg);
         else if (option == 'c')
             config = LoadGameConfig(optarg);
         else if (option == 'w')
@@ -111,18 +126,52 @@ try {
         else
             throw std::invalid_argument(Usage);
     }
-    const auto arguments = ArgumentsFrom(optind, argc, argv);
-    if (arguments.size() < 2 || games == 0)
+    auto pacmen = ArgumentsFrom(optind, argc, argv);
+    if (pacmen.size() < 2 || settings.games == 0 || settings.jobs == 0)
         throw std::invalid_argument(Usage);
+    const auto directory = pacmen.front();
+    pacmen.erase(pacmen.begin());
 
-    // Call RegisterPacman() here to add your own Pac-man.
+    // Call RegisterPacman() and RegisterGhosts() here to add your own Pac-man and ghosts.
     RegisterPacman("q_learning", [&weightsFile] {
         return std::make_unique<QLearningPacmanImpl>(true, LoadWeights(weightsFile));
     });
 
-    const WorldState start(arguments.front(), config);
-    for (std::size_t i = 1; i < arguments.size(); i++)
-        Show(arguments.at(i), Play(start, arguments.at(i), games, seed));
+    if (ghostNames.empty())
+        ghostNames = GhostNames();
+
+    std::cout
+        << "Games won in %, and in brackets where the real value is with a confidence of 95%\n\n"
+        << std::left << std::setw(NameWidth) << "Map" << std::setw(GhostsWidth) << "Ghosts"
+        << std::right;
+    for (const auto& pacman : pacmen)
+        std::cout << std::setw(ResultWidth) << pacman;
+    std::cout << std::endl;
+
+    std::vector<Score> totals(pacmen.size());
+    for (const auto& layout : FindLayouts(directory, true)) {
+        const WorldState start(layout, config);
+        for (const auto& ghosts : ghostNames) {
+            std::vector<Match> matches;
+            for (const auto& pacman : pacmen)
+                matches.push_back({ start, ghosts, pacman });
+
+            const auto scores = Play(matches, settings);
+            std::cout << std::left << std::setw(NameWidth) << MapName(layout, directory)
+                      << std::setw(GhostsWidth) << ghosts << std::right;
+            for (std::size_t i = 0; i < scores.size(); i++) {
+                std::cout << std::setw(ResultWidth) << WinRate(scores.at(i));
+                totals.at(i) += scores.at(i);
+            }
+            std::cout << std::endl;
+        }
+    }
+
+    std::cout << std::left << std::setw(NameWidth + GhostsWidth) << "all" << std::right;
+    for (const auto& total : totals)
+        std::cout << std::setw(ResultWidth) << WinRate(total);
+    std::cout << "\n";
+    ShowTimes(pacmen, totals);
 
     return EXIT_SUCCESS;
 } catch (const std::exception& e) {

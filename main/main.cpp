@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "ghost_factory.h"
 #include "options.h"
 #include "pacman_factory.h"
 #include "q_learning_pacman_impl.h"
@@ -72,6 +73,17 @@ Options GetOptions(QApplication& app)
         QCoreApplication::translate("main", "pacman name"));
     parser.addOption(pacmanNameOption);
 
+    QStringList ghostNames;
+    for (const auto& name : GhostNames())
+        ghostNames << QString::fromStdString(name);
+    QCommandLineOption ghostsNameOption(
+        QStringList() << "g"
+                      << "ghosts",
+        QCoreApplication::translate("main", "Choose ghosts to play against: %1.")
+            .arg(ghostNames.join(", ")),
+        QCoreApplication::translate("main", "ghosts name"), "random");
+    parser.addOption(ghostsNameOption);
+
     QCommandLineOption configFileOption(
         QStringList() << "c"
                       << "config",
@@ -102,6 +114,7 @@ Options GetOptions(QApplication& app)
 
     Options options;
     options.pacmanName = parser.value(pacmanNameOption).toStdString();
+    options.ghostsName = parser.value(ghostsNameOption).toStdString();
     options.layoutFileName = parser.value(layoutFileOption).toStdString();
     options.configFileName = parser.value(configFileOption).toStdString();
     options.weightsFileName = parser.value(weightsFileOption).toStdString();
@@ -117,15 +130,16 @@ try {
     ConfigureLogging();
     auto options = GetOptions(app);
 
-    // Call RegisterPacman() here to add your own Pac-man.
+    // Call RegisterPacman() and RegisterGhosts() here to add your own Pac-man and ghosts.
     RegisterPacman("q_learning", [&options] {
         return std::make_unique<QLearningPacmanImpl>(true, LoadWeights(options.weightsFileName));
     });
 
-    spdlog::info("Starting pacman-ai-cpp. Pacman Agent is {}", options.pacmanName);
+    spdlog::info("Starting pacman-ai-cpp. Pacman Agent is {}, ghosts are {}", options.pacmanName,
+                 options.ghostsName);
 
-    SimulationManager sim(options.layoutFileName, options.pacmanName, options.configFileName,
-                          options.autoExit);
+    SimulationManager sim(options.layoutFileName, options.pacmanName, options.ghostsName,
+                          options.configFileName, options.autoExit);
     sim.Start();
     auto ret = app.exec();
 

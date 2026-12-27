@@ -22,19 +22,23 @@
 #include <stdexcept>
 #include <string>
 #include <unistd.h>
+#include <vector>
 
 #include "arguments.h"
+#include "benchmark.h"
 #include "game_config.h"
 #include "training.h"
 
 namespace {
 
 constexpr const char* Usage
-    = "Usage: train [options] <layout> <weights>\n"
-      "Plays many games on a layout, and writes what the q_learning Pac-man learns to a file.\n"
+    = "Usage: train [options] <layout>... <weights>\n"
+      "Plays many games, and writes what the q_learning Pac-man learns to a file. If a layout\n"
+      "is a directory, it uses all layouts in it, but not those in its subdirectories.\n"
       "  -n <games>   how many games to play\n"
       "  -s <seed>    start of the random numbers. The same seed gives the same weights.\n"
-      "  -c <config>  rules of the game\n";
+      "  -c <config>  rules of the game\n"
+      "  -g <ghosts>  who to play against\n";
 
 constexpr std::size_t Percent = 100;
 
@@ -47,22 +51,28 @@ try {
     GameConfig config;
 
     int option = 0;
-    while ((option = getopt(argc, argv, "n:s:c:")) != -1) {
+    while ((option = getopt(argc, argv, "n:s:c:g:")) != -1) {
         if (option == 'n')
             settings.games = ToNumber(optarg);
         else if (option == 's')
             seed = ToNumber(optarg);
         else if (option == 'c')
             config = LoadGameConfig(optarg);
+        else if (option == 'g')
+            settings.ghosts = optarg;
         else
             throw std::invalid_argument(Usage);
     }
     const auto arguments = ArgumentsFrom(optind, argc, argv);
-    if (arguments.size() != 2)
+    if (arguments.size() < 2)
         throw std::invalid_argument(Usage);
 
-    const WorldState start(arguments.at(0), config);
-    const std::string weightsFile = arguments.at(1);
+    const std::string weightsFile = arguments.back();
+    std::vector<WorldState> starts;
+    for (std::size_t i = 0; i + 1 < arguments.size(); i++) {
+        for (const auto& layout : FindLayouts(arguments.at(i), false))
+            starts.emplace_back(layout, config);
+    }
 
     // Shows how it gets better, about ten times.
     const auto block = std::max<std::size_t>(settings.games / 10, 1);
@@ -77,7 +87,7 @@ try {
     };
 
     std::mt19937 generator(seed);
-    const auto weights = Train(start, settings, generator, show);
+    const auto weights = Train(starts, settings, generator, show);
 
     std::ofstream file(weightsFile);
     WriteWeights(file, weights);
