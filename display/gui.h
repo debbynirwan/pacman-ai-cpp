@@ -31,6 +31,7 @@ public:
     virtual void Initialize(const WorldState& worldState) override;
     virtual void Tick(const WorldState& worldState,
                       const std::map<std::size_t, Action>& actions) override;
+    void ShowVisibleGhosts(const std::map<std::size_t, ::Agent>& visible) override;
 
 private:
     QGraphicsView m_view;
@@ -46,6 +47,7 @@ private:
     static constexpr int SCORE_TEXT_POS = 0;
     static constexpr int STATUS_TEXT_POS = 13;
     static constexpr int HEIGHT_BUFFER = 2;
+    static constexpr double HIDDEN_GHOST_OPACITY = 0.35;
     static constexpr const char* GAME_TITLE = "Pac-man AI cpp";
 };
 

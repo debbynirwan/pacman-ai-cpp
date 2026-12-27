@@ -23,13 +23,27 @@
 #include "game_config.h"
 #include "pacman_factory.h"
 #include "sim_manager.h"
+#include "visible_world.h"
+
+namespace {
+
+GameConfig LoadRules(const std::string& configFile, const std::optional<std::size_t>& sight)
+{
+    auto config = LoadGameConfig(configFile);
+    if (sight)
+        config.sight = sight;
+
+    return config;
+}
+
+}
 
 SimulationManager::SimulationManager(const std::string& layoutFile, const std::string& pacmanName,
                                      const std::string& ghostsName, const std::string& configFile,
-                                     const bool autoExit)
+                                     const std::optional<std::size_t>& sight, const bool autoExit)
     : m_generator(std::random_device {}())
     , m_pacman(MakePacman(pacmanName))
-    , m_gameRules(layoutFile, LoadGameConfig(configFile))
+    , m_gameRules(layoutFile, LoadRules(configFile, sight))
     , m_tickTimer(nullptr)
     , m_display(display::MakeDisplay(display::DisplayType::GUI, m_gameRules.GetLayout()))
     , m_newWorldState(m_gameRules.GetCurrentWorldState())
@@ -68,10 +82,11 @@ SimulationManager::SimulationManager(const std::string& layoutFile, const std::s
     // Every other display tick is for thinking. Half of it is left for drawing.
     const TimeLimit timeLimit
         = std::chrono::milliseconds(m_tickPeriod) / (2 * DISPLAY_TICK_MULTIPLIER);
-    m_pacman->StartGame(initialWorldState, 0, timeLimit);
+    StartPacman(*m_pacman, initialWorldState, timeLimit);
     StartGame(m_ghosts, initialWorldState, timeLimit);
 
     m_display->Initialize(initialWorldState);
+    m_display->ShowVisibleGhosts(VisibleWorld(initialWorldState).ghosts);
 }
 
 void SimulationManager::Start()
@@ -99,6 +114,7 @@ void SimulationManager::Tick()
     }
 
     m_display->Tick(m_newWorldState, m_agentActions);
+    m_display->ShowVisibleGhosts(VisibleWorld(m_newWorldState).ghosts);
 
     if (Won() || Lost()) {
         Stop();
@@ -135,5 +151,5 @@ void SimulationManager::UpdateActions()
 {
     const auto& worldState = m_gameRules.GetCurrentWorldState();
     m_agentActions = GhostActions(m_ghosts, worldState);
-    m_agentActions.insert({ 0, m_pacman->GetAction(worldState, 0) });
+    m_agentActions.insert({ 0, PacmanAction(*m_pacman, worldState) });
 }

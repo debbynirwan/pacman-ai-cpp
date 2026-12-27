@@ -100,6 +100,14 @@ Options GetOptions(QApplication& app)
         DefaultFile("configs/q_learning_weights.txt"));
     parser.addOption(weightsFileOption);
 
+    QCommandLineOption sightOption(
+        QStringList() << "s"
+                      << "sight",
+        QCoreApplication::translate("main", "Pac-man only sees ghosts that are at most this many "
+                                            "steps away <steps>."),
+        QCoreApplication::translate("main", "steps"));
+    parser.addOption(sightOption);
+
     QCommandLineOption autoExitOption(
         QStringList() << "a"
                       << "auto-exit",
@@ -118,6 +126,12 @@ Options GetOptions(QApplication& app)
     options.layoutFileName = parser.value(layoutFileOption).toStdString();
     options.configFileName = parser.value(configFileOption).toStdString();
     options.weightsFileName = parser.value(weightsFileOption).toStdString();
+    if (parser.isSet(sightOption)) {
+        bool isNumber = false;
+        options.sight = parser.value(sightOption).toUShort(&isNumber);
+        if (!isNumber)
+            throw std::invalid_argument("--sight needs a number of steps");
+    }
     options.autoExit = parser.isSet(autoExitOption);
 
     return options;
@@ -133,12 +147,13 @@ try {
     // Call RegisterPacman() and RegisterGhosts() here to add your own Pac-man and ghosts.
     RegisterTrainedPacmen(options.weightsFileName,
                           DefaultFile("configs/neural_network.bin").toStdString());
+    RegisterLearnedGhosts(DefaultFile("configs/ghost_weights.txt").toStdString());
 
     spdlog::info("Starting pacman-ai-cpp. Pacman Agent is {}, ghosts are {}", options.pacmanName,
                  options.ghostsName);
 
     SimulationManager sim(options.layoutFileName, options.pacmanName, options.ghostsName,
-                          options.configFileName, options.autoExit);
+                          options.configFileName, options.sight, options.autoExit);
     sim.Start();
     auto ret = app.exec();
 

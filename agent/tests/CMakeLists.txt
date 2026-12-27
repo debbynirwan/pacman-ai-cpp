@@ -85,3 +85,18 @@ target_link_libraries(neural_network_pacman_tests PRIVATE
 
 add_test(neural_network_pacman_tests neural_network_pacman_tests
          WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+
+add_executable(visible_world_tests
+               visible_world_tests.cpp)
+
+target_link_libraries(visible_world_tests PRIVATE
+                      GTest::GTest
+                      agent
+                      game
+                      layout
+                      utilities
+                      Threads::Threads)
+
+add_test(visible_world_tests visible_world_tests
+         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})

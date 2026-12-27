@@ -64,14 +64,19 @@ class PacmanEnv(gymnasium.Env):
         win_reward=5.0,
         lose_reward=-40.0,
         max_steps=2000,
+        sight=None,
         render_mode=None,
     ):
-        """ghosts is a name from ghost_names(), and can have settings, such as chase:skill=0.5."""
+        """ghosts is a name from ghost_names(), and can have settings, such as chase:skill=0.5.
+
+        sight is how many steps away a ghost can be so that Pac-man still sees it. Pac-man sees all
+        ghosts by default.
+        """
         if render_mode is not None and render_mode not in self.metadata["render_modes"]:
             raise ValueError(f"unknown render mode: {render_mode}")
 
         self.render_mode = render_mode
-        self.game = Game(find_layout(layout), ghosts)
+        self.game = Game(find_layout(layout), ghosts, sight=sight)
         self._win_reward = win_reward
         self._lose_reward = lose_reward
         self._max_steps = max_steps

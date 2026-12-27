@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -46,6 +47,7 @@ constexpr const char* Usage
       "  -j <jobs>     how many games to play at the same time. Use 1 to measure the time.\n"
       "  -t <limit>    how many ms Pac-man may think about a move. The default is no limit.\n"
       "  -c <config>   rules of the game\n"
+      "  -v <steps>    how far Pac-man can see ghosts. The default is what the rules say.\n"
       "  -w <weights>  what the q_learning Pac-man has learned\n";
 
 constexpr double Percent = 100.0;
@@ -123,8 +125,10 @@ try {
     std::vector<std::string> ghostNames;
     std::string weightsFile = "configs/q_learning_weights.txt";
 
+    std::optional<std::size_t> sight;
+
     int option = 0;
-    while ((option = getopt(argc, argv, "n:s:g:j:t:c:w:")) != -1) {
+    while ((option = getopt(argc, argv, "n:s:g:j:t:c:w:v:")) != -1) {
         if (option == 'n')
             settings.games = ToNumber(optarg);
         else if (option == 's')
@@ -137,11 +141,15 @@ try {
             settings.timeLimit = std::chrono::milliseconds(ToNumber(optarg));
         else if (option == 'c')
             config = LoadGameConfig(optarg);
+        else if (option == 'v')
+            sight = ToNumber(optarg);
         else if (option == 'w')
             weightsFile = optarg;
         else
             throw std::invalid_argument(Usage);
     }
+    if (sight)
+        config.sight = sight;
     auto pacmen = ArgumentsFrom(optind, argc, argv);
     if (pacmen.size() < 2 || settings.games == 0 || settings.jobs == 0)
         throw std::invalid_argument(Usage);
@@ -150,6 +158,7 @@ try {
 
     // Call RegisterPacman() and RegisterGhosts() here to add your own Pac-man and ghosts.
     RegisterTrainedPacmen(weightsFile, "configs/neural_network.bin");
+    RegisterLearnedGhosts("configs/ghost_weights.txt");
 
     if (ghostNames.empty())
         ghostNames = GhostNames();

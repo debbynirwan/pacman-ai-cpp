@@ -38,6 +38,7 @@
 #include "pacman_factory.h"
 #include "pacman_view.h"
 #include "simulation_pacman_impl.h"
+#include "visible_world.h"
 
 namespace py = pybind11;
 
@@ -92,29 +93,31 @@ public:
         m_ticks++;
     }
 
+    // Without ghosts that Pac-man does not see
     py::array_t<float> Observation() const
     {
-        const auto width = m_world.layout.Width();
-        const auto height = m_world.layout.Height();
+        const auto world = VisibleWorld(m_world);
+        const auto width = world.layout.Width();
+        const auto height = world.layout.Height();
         py::array_t<float> observation({ static_cast<std::size_t>(PLANE_COUNT), height, width });
         auto values = observation.mutable_unchecked<3>();
 
         for (std::size_t y = 0; y < height; y++) {
             for (std::size_t x = 0; x < width; x++) {
-                values(WALLS, y, x) = m_world.layout.Walls().Get(x, y) ? 1.0F : 0.0F;
-                values(FOOD, y, x) = m_world.food.Get(x, y) ? 1.0F : 0.0F;
+                values(WALLS, y, x) = world.layout.Walls().Get(x, y) ? 1.0F : 0.0F;
+                values(FOOD, y, x) = world.food.Get(x, y) ? 1.0F : 0.0F;
                 for (const auto plane : { CAPSULES, PACMAN, GHOSTS, SCARED_GHOSTS })
                     values(plane, y, x) = 0.0F;
             }
         }
 
-        for (const auto& capsule : m_world.capsules)
+        for (const auto& capsule : world.capsules)
             values(CAPSULES, capsule.y, capsule.x) = 1.0F;
-        values(PACMAN, m_world.pacman.point.y, m_world.pacman.point.x) = 1.0F;
+        values(PACMAN, world.pacman.point.y, world.pacman.point.x) = 1.0F;
 
-        const auto scared = static_cast<float>(m_world.scaredTimer)
-            / static_cast<float>(std::max<std::size_t>(m_world.config.scaredTick, 1));
-        for (const auto& [id, ghost] : m_world.ghosts) {
+        const auto scared = static_cast<float>(world.scaredTimer)
+            / static_cast<float>(std::max<std::size_t>(world.config.scaredTick, 1));
+        for (const auto& [id, ghost] : world.ghosts) {
             if (ghost.status == AgentStatus::SCARED)
                 values(SCARED_GHOSTS, ghost.point.y, ghost.point.x) = scared;
             else
@@ -135,7 +138,7 @@ public:
     // What the neural network sees
     py::array_t<float> View()
     {
-        const auto view = DescribeView(m_world, m_maze);
+        const auto view = DescribeView(VisibleWorld(m_world), m_maze);
 
         return py::array_t<float>(static_cast<py::ssize_t>(view.size()), view.data());
     }
@@ -210,11 +213,11 @@ public:
     std::size_t Act(const Game& game)
     {
         if (m_game != game.Id()) {
-            m_pacman->StartGame(game.World(), 0, m_timeLimit);
+            StartPacman(*m_pacman, game.World(), m_timeLimit);
             m_game = game.Id();
         }
 
-        const Action action = m_pacman->GetAction(game.World(), 0);
+        const Action action = PacmanAction(*m_pacman, game.World());
 
         return std::distance(AllActions().begin(),
                              std::find(AllActions().begin(), AllActions().end(), action));
@@ -254,16 +257,17 @@ PYBIND11_MODULE(_core, m)
     py::class_<Game>(m, "Game")
         .def(py::init([](const std::string& layout, const std::string& ghosts,
                          const std::mt19937::result_type seed, const std::size_t scaredTicks,
-                         const int foodScore, const int ghostScore, const int movementCost) {
+                         const int foodScore, const int ghostScore, const int movementCost,
+                         const std::optional<std::size_t>& sight) {
                  return std::make_unique<Game>(
-                     layout, ghosts, GameConfig { scaredTicks, foodScore, ghostScore, movementCost },
-                     seed);
+                     layout, ghosts,
+                     GameConfig { scaredTicks, foodScore, ghostScore, movementCost, sight }, seed);
              }),
              py::arg("layout"), py::arg("ghosts") = "random", py::kw_only(), py::arg("seed") = 0,
              py::arg("scared_ticks") = GameConfig().scaredTick,
              py::arg("food_score") = GameConfig().foodEatingScore,
              py::arg("ghost_score") = GameConfig().ghostEatingScore,
-             py::arg("movement_cost") = GameConfig().movementCost)
+             py::arg("movement_cost") = GameConfig().movementCost, py::arg("sight") = py::none())
         .def("reset", &Game::Reset, py::arg("seed"),
              "Start again. The same seed gives the same ghosts.")
         .def("step", &Game::Step, py::arg("action"), "Move Pac-man and all ghosts.")
@@ -285,7 +289,9 @@ PYBIND11_MODULE(_core, m)
         .def_property_readonly(
             "pacman", [](const Game& g) { return ToPosition(g.World().pacman.point); },
             "Position (x, y) of Pac-man")
-        .def_property_readonly("ghosts", &Game::GhostPositions, "Positions (x, y) of all ghosts");
+        .def_property_readonly("ghosts", &Game::GhostPositions,
+                               "Positions (x, y) of all ghosts, also of those that Pac-man does "
+                               "not see");
 
     py::class_<BuiltInPacman>(m, "Pacman")
         .def(py::init<const std::string&, const std::optional<double>&>(), py::arg("name"),
@@ -310,4 +316,5 @@ PYBIND11_MODULE(_core, m)
 
     // Only used by __init__.py, which knows where the files are.
     m.def("_register_trained_pacmen", &RegisterTrainedPacmen);
+    m.def("_register_learned_ghosts", &RegisterLearnedGhosts);
 }

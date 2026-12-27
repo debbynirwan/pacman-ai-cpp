@@ -27,6 +27,7 @@
 #include "arguments.h"
 #include "benchmark.h"
 #include "game_config.h"
+#include "ghost_factory.h"
 #include "training.h"
 
 namespace {
@@ -66,6 +67,8 @@ try {
     const auto arguments = ArgumentsFrom(optind, argc, argv);
     if (arguments.size() < 2)
         throw std::invalid_argument(Usage);
+
+    RegisterLearnedGhosts("configs/ghost_weights.txt");
 
     const std::string weightsFile = arguments.back();
     std::vector<WorldState> starts;

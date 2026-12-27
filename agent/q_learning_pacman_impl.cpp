@@ -16,23 +16,17 @@
 #include "q_learning_pacman_impl.h"
 
 #include <algorithm>
-#include <cmath>
-#include <fstream>
-#include <istream>
-#include <ostream>
-#include <set>
-#include <stdexcept>
-#include <string_view>
 #include <vector>
 
 #include "agent_utils.h"
 #include "distances.h"
 #include "game_rules.h"
+#include "named_weights.h"
 
 namespace {
 
 // In the order of Feature
-constexpr std::array<std::string_view, FeatureCount> FeatureNames {
+constexpr WeightNames<FeatureCount> FeatureNames {
     "caught",       "eats_food",    "eats_capsule", "eats_ghost",   "food_near",
     "capsule_near", "ghost_1_away", "ghost_2_away", "ghost_3_away", "ghost_4_away",
     "ghost_5_away", "blocked",      "trapped",      "stops"
@@ -90,21 +84,20 @@ double Blocked(const Point& pacman, const std::vector<Point>& ghosts, const Layo
 
 // The share of space that Pac-man does not have to escape. Pac-man only gets to points that it
 // reaches before any ghost.
-double Trapped(const Point& pacman, const std::vector<Point>& ghosts, const Layout& layout,
-               Maze& maze)
+double Trapped(const Point& pacman, const std::vector<Point>& ghosts, Maze& maze)
 {
     if (ghosts.empty())
         return 0.0;
 
-    const Distances escapes({ pacman }, layout, [&](const Point& point, const int distance) {
-        return distance == 0
-            || (distance <= EscapeDistance
-                && std::all_of(ghosts.begin(), ghosts.end(), [&](const Point& ghost) {
-                       return distance < maze.From(ghost).To(point);
-                   }));
-    });
+    std::vector<const Distances*> fromGhosts;
+    for (const auto& ghost : ghosts)
+        fromGhosts.push_back(&maze.From(ghost));
 
-    return std::max(0.0, 1.0 - static_cast<double>(escapes.Reached().size() - 1) / EnoughSpace);
+    std::size_t space = 0;
+    ForEachEscape(maze.From(pacman), fromGhosts, EscapeDistance,
+                  [&space](const Point& /*point*/) { space++; });
+
+    return std::max(0.0, 1.0 - static_cast<double>(space) / EnoughSpace);
 }
 
 }
@@ -160,7 +153,7 @@ Features DescribeMove(const WorldState& worldState, const Action& action, Maze& 
         });
     set(Feature::EATS_GHOST, static_cast<double>(eaten));
     set(Feature::BLOCKED, Blocked(pacman, dangerous, layout));
-    set(Feature::TRAPPED, Trapped(pacman, dangerous, layout, maze));
+    set(Feature::TRAPPED, Trapped(pacman, dangerous, maze));
 
     if (nearestDanger <= DangerDistance) {
         int nearestCapsule = Distances::Unreachable;
@@ -190,46 +183,14 @@ double Value(const Features& features, const Weights& weights)
 
 void WriteWeights(std::ostream& os, const Weights& weights)
 {
-    for (std::size_t i = 0; i < FeatureCount; i++)
-        os << FeatureNames.at(i) << ": " << weights.at(i) << "\n";
+    WriteNamedWeights(os, FeatureNames, weights);
 }
 
-Weights ReadWeights(std::istream& is)
-{
-    Weights weights {};
-    std::set<std::string> found;
-
-    std::string name;
-    while (is >> name) {
-        if (name.back() == ':')
-            name.pop_back();
-
-        const auto feature = std::find(FeatureNames.begin(), FeatureNames.end(), name);
-        if (feature == FeatureNames.end() || !found.insert(name).second)
-            throw std::invalid_argument("unknown or repeated weight: " + name);
-
-        auto& weight = weights.at(std::distance(FeatureNames.begin(), feature));
-        if (!(is >> weight) || !std::isfinite(weight))
-            throw std::invalid_argument("weight is not a number: " + name);
-    }
-
-    if (found.size() != FeatureCount)
-        throw std::invalid_argument("weights are missing");
-
-    return weights;
-}
+Weights ReadWeights(std::istream& is) { return ReadNamedWeights(is, FeatureNames); }
 
 Weights LoadWeights(const std::string& fileName)
 {
-    std::ifstream file(fileName);
-    if (!file)
-        throw std::invalid_argument("cannot read weights from " + fileName);
-
-    try {
-        return ReadWeights(file);
-    } catch (const std::invalid_argument& e) {
-        throw std::invalid_argument(fileName + ": " + e.what());
-    }
+    return LoadNamedWeights(fileName, FeatureNames);
 }
 
 QLearningPacmanImpl::QLearningPacmanImpl(const bool controlled, const Weights& weights)

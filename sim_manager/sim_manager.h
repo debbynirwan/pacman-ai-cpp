@@ -18,6 +18,7 @@
 #include <QTimer>
 #include <map>
 #include <memory>
+#include <optional>
 #include <random>
 
 #include "agent_impl.h"
@@ -30,7 +31,7 @@ class SimulationManager : public QObject {
 public:
     SimulationManager(const std::string& layoutFile, const std::string& pacmanName,
                       const std::string& ghostsName, const std::string& configFile,
-                      const bool autoExit);
+                      const std::optional<std::size_t>& sight, const bool autoExit);
     void Start();
     void Stop();
 

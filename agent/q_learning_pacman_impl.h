@@ -56,12 +56,9 @@ Features DescribeMove(const WorldState& worldState, const Action& action, Maze& 
 // How good Pac-man thinks a move is: the sum of all features multiplied by their weights
 double Value(const Features& features, const Weights& weights);
 
-// One line for each weight: its name, a colon and the value. Reading throws std::invalid_argument
-// if a weight is missing, unknown or not a number.
+// See named_weights.h
 void WriteWeights(std::ostream& os, const Weights& weights);
 Weights ReadWeights(std::istream& is);
-
-// Throws std::invalid_argument if the file cannot be read.
 Weights LoadWeights(const std::string& fileName);
 
 // Makes the move with the highest value. The weights are learned by playing many games, see

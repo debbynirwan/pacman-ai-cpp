@@ -127,6 +127,25 @@ def test_capsules_scare_ghosts(layout):
     assert game.observation()[GHOSTS].sum() == 1
 
 
+def test_pacman_can_have_limited_sight(layout):
+    path = layout("%%%%%%%%\n%P  G .%\n%%%%%%%%\n")
+    for sight, seen in ((None, 1), (3, 1), (2, 0)):
+        game = Game(path, sight=sight)
+        env = PacmanEnv(path, sight=sight)
+        observation, _ = env.reset(seed=1)
+
+        assert game.observation()[GHOSTS].sum() == seen
+        assert observation[GHOSTS].sum() == seen
+        assert game.view()[3 * 13 * 13 : 4 * 13 * 13].sum() == seen
+        assert len(game.ghosts) == 1
+
+    results = [
+        evaluate("nearest_food", "small_2_ghosts", ghosts="chase", games=30, sight=sight)
+        for sight in (None, 0)
+    ]
+    assert results[0].won > results[1].won
+
+
 def test_view_is_centered_on_pacman():
     game = Game(find_layout("small_2_ghosts"))
     view = game.view()

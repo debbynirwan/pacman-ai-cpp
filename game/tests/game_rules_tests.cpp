@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 #include "game_rules.h"
+#include <fstream>
 #include <gtest/gtest.h>
 #include <stdexcept>
 
@@ -157,6 +158,20 @@ TEST_F(GameRulesTest, NothingChangesAfterTheGameIsOver)
 
     EXPECT_EQ(after.pacman.point, won.pacman.point);
     EXPECT_EQ(after.gameState.score, won.gameState.score);
+}
+
+TEST(GameConfigTest, ReadsSight)
+{
+    const auto load = [](const std::string& content) {
+        const std::string fileName = "generated_config.yaml";
+        std::ofstream(fileName) << "configs:\n  scared_tick: 50\n" << content;
+        return LoadGameConfig(fileName);
+    };
+
+    EXPECT_FALSE(load("").sight);
+    EXPECT_EQ(load("  sight: 0\n").sight, 0);
+    EXPECT_EQ(load("  sight: 5\n").sight, 5);
+    EXPECT_THROW(load("  sight: -1\n"), std::invalid_argument);
 }
 
 int main(int argc, char** argv)

@@ -43,11 +43,24 @@ using Ghosts = std::map<std::size_t, std::unique_ptr<AgentImpl>>;
 
 // Adds your own ghosts, so that they can be chosen by name on the command line. Names are not case
 // sensitive. Throws std::invalid_argument if the name is empty, has a colon or is already used.
-void RegisterGhosts(const std::string& name, const GhostMaker& maker);
-void RegisterGhosts(const std::string& name, const GhostMakerWithSettings& maker);
+//
+// Pac-man can know how predictable ghosts move, and simulate them. Choose Predictable::NO if it
+// should not, or if they need too much time to think.
+enum class Predictable { YES, NO };
+void RegisterGhosts(const std::string& name, const GhostMaker& maker,
+                    const Predictable predictable = Predictable::YES);
+void RegisterGhosts(const std::string& name, const GhostMakerWithSettings& maker,
+                    const Predictable predictable = Predictable::YES);
+
+// Adds the ghosts that have learned something as "learned". This is the file with their weights if
+// they do not have the setting "weights". They are not predictable.
+void RegisterLearnedGhosts(const std::string& weightsFile);
 
 // The names of all ghosts that can be made, including the built-in ones.
 std::vector<std::string> GhostNames();
+
+// The names of those that Pac-man can know
+std::vector<std::string> PredictableGhostNames();
 
 // Makes all ghosts of this world from their name and settings, see AgentSettings. The generator
 // must live longer than they do. Throws std::invalid_argument if there are no ghosts with this

@@ -16,7 +16,6 @@
 #include "neural_network_pacman_impl.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -40,16 +39,19 @@ std::vector<float> ReadFloats(std::istream& is, const std::size_t count)
     static_assert(sizeof(float) == sizeof(std::uint32_t));
     constexpr unsigned bitsPerByte = 8;
 
-    std::vector<float> values(count);
-    std::array<char, sizeof(float)> bytes {};
-    for (auto& value : values) {
-        if (!is.read(bytes.data(), bytes.size()))
-            throw std::invalid_argument("the neural network is not complete");
+    std::vector<float> values;
+    values.reserve(count);
+    std::vector<char> bytes(count * sizeof(float));
+    if (!is.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
+        throw std::invalid_argument("the neural network is not complete");
 
+    for (std::size_t first = 0; first < bytes.size(); first += sizeof(float)) {
         std::uint32_t bits = 0;
-        for (auto byte = bytes.rbegin(); byte != bytes.rend(); ++byte)
-            bits = (bits << bitsPerByte) | static_cast<unsigned char>(*byte);
+        for (std::size_t i = sizeof(float); i > 0; i--)
+            bits = (bits << bitsPerByte) | static_cast<unsigned char>(bytes[first + i - 1]);
+        float value = 0.0F;
         std::memcpy(&value, &bits, sizeof(value));
+        values.push_back(value);
         if (!std::isfinite(value))
             throw std::invalid_argument("the neural network has a weight that is not a number");
     }

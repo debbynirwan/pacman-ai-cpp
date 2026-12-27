@@ -5,3 +5,4 @@ configs:
   food_eating_score: 100
   ghost_eating_score: 200
   movement_cost: 10
+  # sight: 5 # Pac-man only sees ghosts that are at most 5 steps away. It sees all without this.

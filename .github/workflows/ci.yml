@@ -41,14 +41,18 @@ jobs:
           for pacman in nearest_food tfd q_learning simulation neural_network; do
             timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p "$pacman" -a
           done
-          for ghosts in chase ambush mixed; do
+          for ghosts in chase ambush mixed learned; do
             timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p tfd -g "$ghosts" -a
           done
           timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p tfd:horizon=4 -g chase:skill=0.5 -a
+          timeout 300 ./main/pacman -l layout_files/medium_5_ghosts.lay -p simulation -g chase -s 3 -a
       - name: Train and compare
         working-directory: build
         run: |
           ./training/train -n 50 -g chase layout_files weights.txt
+          ./training/train_ghosts -n 12 -i 2 -p tfd -p nearest_food layout_files ghost_weights.txt
+          ./training/compare -n 20 -g learned:weights=ghost_weights.txt layout_files/medium_5_ghosts.lay tfd
+          ./training/compare -n 2 -v 3 -g mixed layout_files/medium_5_ghosts.lay simulation tfd
           ./training/compare -n 20 -w weights.txt layout_files neural_network q_learning tfd nearest_food
           ./training/compare -n 2 -g mixed layout_files/medium_5_ghosts.lay simulation
           ./training/compare -n 5 -t 20 -g chase:skill=0.5 layout_files/medium_5_ghosts.lay simulation:simulations=50 q_learning:weights=weights.txt
