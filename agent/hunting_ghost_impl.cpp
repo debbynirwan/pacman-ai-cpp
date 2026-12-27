@@ -19,15 +19,13 @@
 #include <random>
 #include <vector>
 
-#include "agent_utils.h"
-#include "distances.h"
-
 namespace {
 
 // Every ghost in turn takes the nearest of Pac-man's ways out that is still free.
-Point AmbushPoint(const WorldState& worldState, const std::size_t id, const Distances& toPacman,
-                  const int ambushDistance)
+Point AmbushPoint(const WorldState& worldState, const std::size_t id, const int ambushDistance,
+                  Maze& maze)
 {
+    const auto& toPacman = maze.From(worldState.pacman.point);
     std::vector<Point> waysOut;
     for (const auto& point : toPacman.Reached()) {
         if (toPacman.To(point) == ambushDistance)
@@ -42,7 +40,7 @@ Point AmbushPoint(const WorldState& worldState, const std::size_t id, const Dist
         if (free.empty())
             break;
 
-        const Distances toGhost({ ghost.point }, worldState.layout);
+        const auto& toGhost = maze.From(ghost.point);
         const auto nearest
             = std::min_element(free.begin(), free.end(), [&](const Point& lhs, const Point& rhs) {
                   return toGhost.To(lhs) < toGhost.To(rhs);
@@ -72,33 +70,31 @@ std::variant<Direction, Stop> HuntingGhostImpl::GetAction(const WorldState& worl
                                                           const std::size_t id)
 {
     const auto& ghost = worldState.ghosts.at(id);
-    const auto& layout = worldState.layout;
-    auto directions = get_possible_actions(ghost.point, layout.Walls());
-    if (directions.empty())
+    m_maze.Use(worldState.layout);
+    m_exits = m_maze.Exits(ghost.point);
+    if (m_exits.empty())
         return Stop {};
 
     // Ways that are equally good are chosen randomly.
-    std::shuffle(directions.begin(), directions.end(), *m_generator);
+    std::shuffle(m_exits.begin(), m_exits.end(), *m_generator);
     if (std::uniform_real_distribution<double>(0.0, 1.0)(*m_generator) >= m_settings.skill)
-        return directions.front();
+        return m_exits.front().direction;
 
-    const Distances toPacman({ worldState.pacman.point }, layout);
-    const auto nearest = [&](const Distances& distances) {
-        return *std::min_element(
-            directions.begin(), directions.end(), [&](const Direction& lhs, const Direction& rhs) {
-                return distances.To(move(ghost.point, lhs)) < distances.To(move(ghost.point, rhs));
-            });
+    const auto isNearerTo = [](const Distances& distances) {
+        return [&distances](const Exit& lhs, const Exit& rhs) {
+            return distances.To(lhs.point) < distances.To(rhs.point);
+        };
     };
+    const auto& toPacman = m_maze.From(worldState.pacman.point);
 
     if (ghost.status == AgentStatus::SCARED)
-        return *std::max_element(
-            directions.begin(), directions.end(), [&](const Direction& lhs, const Direction& rhs) {
-                return toPacman.To(move(ghost.point, lhs)) < toPacman.To(move(ghost.point, rhs));
-            });
+        return std::max_element(m_exits.begin(), m_exits.end(), isNearerTo(toPacman))->direction;
 
-    if (m_hunt == Hunt::CHASE || toPacman.To(ghost.point) <= m_settings.ambushDistance)
-        return nearest(toPacman);
+    const bool ambush
+        = m_hunt == Hunt::AMBUSH && toPacman.To(ghost.point) > m_settings.ambushDistance;
+    const auto& toTarget = ambush
+        ? m_maze.From(AmbushPoint(worldState, id, m_settings.ambushDistance, m_maze))
+        : toPacman;
 
-    return nearest(
-        Distances({ AmbushPoint(worldState, id, toPacman, m_settings.ambushDistance) }, layout));
+    return std::min_element(m_exits.begin(), m_exits.end(), isNearerTo(toTarget))->direction;
 }

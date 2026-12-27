@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.16.0)
 project(pacman-ai-cpp VERSION 0.1.0)
 
+# Without optimization, agents that simulate many moves are too slow for the game.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Debug, Release, RelWithDebInfo or MinSizeRel" FORCE)
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 

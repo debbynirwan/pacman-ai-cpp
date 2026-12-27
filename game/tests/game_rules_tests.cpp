@@ -139,6 +139,17 @@ TEST_F(GameRulesTest, NextStateDoesNotChangeTheGame)
     EXPECT_EQ(actual.gameState.score, next.gameState.score);
 }
 
+TEST_F(GameRulesTest, AdvanceDoesTheSameAsNextState)
+{
+    auto state = gameRules.GetCurrentWorldState();
+    const auto next = NextState(state, { { 0, Direction::WEST } });
+    Advance(state, { { 0, Direction::WEST } });
+
+    EXPECT_EQ(state.pacman.point, next.pacman.point);
+    EXPECT_EQ(state.gameState.score, next.gameState.score);
+    EXPECT_TRUE(state.gameState.Won());
+}
+
 TEST_F(GameRulesTest, NothingChangesAfterTheGameIsOver)
 {
     const auto won = NextState(gameRules.GetCurrentWorldState(), { { 0, Direction::WEST } });

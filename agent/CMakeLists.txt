@@ -15,6 +15,7 @@ target_sources(agent
             q_learning_pacman_impl.cpp
             random_ghost_impl.cpp
             random_pacman_impl.cpp
+            simulation_pacman_impl.cpp
             tfd_pacman_impl.cpp
 )
 

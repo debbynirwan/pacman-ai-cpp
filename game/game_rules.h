@@ -28,6 +28,9 @@ using AgentActions = std::map<std::size_t, Action>;
 // action stay where they are. Nothing changes anymore once the game is over.
 WorldState NextState(const WorldState& worldState, const AgentActions& agentActions);
 
+// Does the same, but changes the given state. This is faster if nobody needs the old one.
+void Advance(WorldState& worldState, const AgentActions& agentActions);
+
 class GameRules {
 public:
     GameRules(const std::string& layoutFile, const std::string& cfg);

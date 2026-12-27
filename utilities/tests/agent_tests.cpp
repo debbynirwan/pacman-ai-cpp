@@ -37,6 +37,14 @@ TEST(AgentTest, EqualityTest)
     EXPECT_NE(agent1, agent6);
 }
 
+TEST(AgentTest, ActionsCanBeCompared)
+{
+    EXPECT_EQ(Action(Stop {}), Action(Stop {}));
+    EXPECT_EQ(Action(Direction::EAST), Action(Direction::EAST));
+    EXPECT_NE(Action(Direction::EAST), Action(Direction::WEST));
+    EXPECT_NE(Action(Direction::EAST), Action(Stop {}));
+}
+
 int main(int argc, char** argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

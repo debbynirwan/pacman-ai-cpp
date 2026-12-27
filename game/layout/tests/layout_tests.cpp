@@ -86,6 +86,15 @@ TEST_F(LayoutTest, Agents)
     EXPECT_EQ(agents[0].point, Point(16, 1));
 }
 
+TEST(LayoutFileTest, OnlyCopiesAreEqual)
+{
+    const auto layout = MakeLayout("%%%\n%P%\n%%%\n");
+    const auto copy = layout;
+
+    EXPECT_TRUE(copy == layout);
+    EXPECT_TRUE(MakeLayout("%%%\n%P%\n%%%\n") != layout);
+}
+
 TEST(LayoutFileTest, AcceptsWindowsLineEndingsAndTrailingEmptyLines)
 {
     auto layout = MakeLayout("%%%\r\n%P%\r\n%%%\r\n\r\n");

@@ -17,6 +17,7 @@
 
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include "agent.h"
@@ -78,4 +79,59 @@ private:
     int m_width;
     std::vector<int> m_distances;
     std::vector<Point> m_reached;
+};
+
+struct Exit {
+    Direction direction;
+    Point point;   // Where it leads to
+};
+
+// Remembers the distances and exits of a layout, because agents that simulate many moves need the
+// same ones again and again.
+class Maze {
+public:
+    // Call this first. It does nothing if it is still the same layout.
+    void Use(const Layout& layout)
+    {
+        if (m_layout && *m_layout == layout)
+            return;
+
+        m_layout = layout;
+        m_distances.assign(layout.Walls().Size(), std::nullopt);
+        m_exits.assign(layout.Walls().Size(), std::nullopt);
+    }
+
+    // The distances are the same in both directions.
+    const Distances& From(const Point& point)
+    {
+        auto& distances = m_distances.at(Index(point));
+        if (!distances)
+            distances.emplace(std::vector<Point> { point }, *m_layout);
+
+        return *distances;
+    }
+
+    // The ways that are not blocked by a wall
+    const std::vector<Exit>& Exits(const Point& point)
+    {
+        auto& exits = m_exits.at(Index(point));
+        if (!exits) {
+            exits.emplace();
+            for (const auto& direction : get_possible_actions(point, m_layout->Walls()))
+                exits->push_back({ direction, move(point, direction) });
+        }
+
+        return *exits;
+    }
+
+private:
+    std::size_t Index(const Point& point) const
+    {
+        return static_cast<std::size_t>(point.y) * m_layout->Width()
+            + static_cast<std::size_t>(point.x);
+    }
+
+    std::optional<Layout> m_layout;
+    std::vector<std::optional<Distances>> m_distances;
+    std::vector<std::optional<std::vector<Exit>>> m_exits;
 };
