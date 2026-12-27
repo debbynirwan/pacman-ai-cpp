@@ -17,11 +17,14 @@
 #include "neural_network_pacman_impl.h"
 #include "pacman_factory.h"
 #include "pacman_view.h"
+#include "visible_world.h"
 #include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <gtest/gtest.h>
 #include <limits>
+#include <optional>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 
@@ -108,9 +111,9 @@ TEST(NeuralNetworkTest, RejectsWrongFiles)
            Header + "2 1\n" + ToBytes({ 1, std::numeric_limits<float>::quiet_NaN(), 2 }) })
         EXPECT_THROW(Read(content), std::invalid_argument) << content;
 
-    EXPECT_THROW(LoadNeuralNetwork("nowhere.bin"), std::invalid_argument);
+    EXPECT_THROW(LoadNeuralNetwork("nowhere.bin", ViewSize), std::invalid_argument);
     std::ofstream("small.bin") << Header + "2 1\n" + numbers;
-    EXPECT_THROW(LoadNeuralNetwork("small.bin"), std::invalid_argument);
+    EXPECT_THROW(LoadNeuralNetwork("small.bin", ViewSize), std::invalid_argument);
 }
 
 TEST(PacmanViewTest, IsCenteredOnPacman)
@@ -183,30 +186,92 @@ TEST(NeuralNetworkPacmanTest, MakesTheBestPossibleMove)
     EXPECT_EQ(choose({ 1, 9, 9, -3, -2 }), Action(Stop {}));
 }
 
-TEST(NeuralNetworkPacmanTest, HasLearnedToPlay)
+namespace {
+
+// How many of 50 games it wins on the smallest map
+int CountWins(const std::string& name, const std::optional<std::size_t>& sight)
 {
-    RegisterTrainedPacmen(std::string(CONFIG_DIRECTORY) + "/q_learning_weights.txt",
-                          std::string(CONFIG_DIRECTORY) + "/neural_network.bin");
-    const auto start = WorldState(std::string(LAYOUT_DIRECTORY) + "/small_2_ghosts.lay");
-    const auto pacman = MakePacman("neural_network");
+    static const bool registered = [] {
+        const std::string directory(CONFIG_DIRECTORY);
+        RegisterTrainedPacmen(directory + "/q_learning_weights.txt",
+                              directory + "/neural_network.bin",
+                              directory + "/memory_network.bin");
+        return true;
+    }();
+    EXPECT_TRUE(registered);
+
+    GameConfig config;
+    config.sight = sight;
+    const WorldState start(std::string(LAYOUT_DIRECTORY) + "/small_2_ghosts.lay", config);
+    const auto pacman = MakePacman(name);
 
     int won = 0;
     for (std::mt19937::result_type seed = 0; seed < 50; seed++) {
         auto world = start;
         std::mt19937 generator(seed);
         const auto ghosts = MakeGhosts("mixed", world, generator);
+        StartPacman(*pacman, world, {});
         for (int tick = 0; tick < 1000 && !world.gameState.Over(); tick++) {
             auto actions = GhostActions(ghosts, world);
-            actions[0] = pacman->GetAction(world, 0);
+            actions[0] = PacmanAction(*pacman, world);
             Advance(world, actions);
         }
         won += world.gameState.Won() ? 1 : 0;
     }
-    EXPECT_GT(won, 40);
+
+    return won;
+}
+
+}
+
+TEST(NeuralNetworkPacmanTest, HasLearnedToPlay)
+{
+    EXPECT_GT(CountWins("neural_network", std::nullopt), 40);
 
     EXPECT_NE(MakePacman("q_learning"), nullptr);
     EXPECT_THROW(MakePacman("neural_network:network=nowhere.bin"), std::invalid_argument);
     EXPECT_THROW(MakePacman("neural_network:weights=x"), std::invalid_argument);
+}
+
+TEST(MemoryPacmanTest, HasLearnedToPlay)
+{
+    EXPECT_GT(CountWins("memory", std::nullopt), 40);
+    EXPECT_GT(CountWins("memory", 3), 40);
+
+    // Networks with and without a memory do not see the same.
+    const std::string directory(CONFIG_DIRECTORY);
+    EXPECT_THROW(MakePacman("memory:network=" + directory + "/neural_network.bin"),
+                 std::invalid_argument);
+    EXPECT_THROW(MakePacman("neural_network:network=" + directory + "/memory_network.bin"),
+                 std::invalid_argument);
+}
+
+TEST(MemoryPacmanTest, ForgetsTheGameBefore)
+{
+    const auto file = std::string(CONFIG_DIRECTORY) + "/memory_network.bin";
+    MemoryPacmanImpl experienced(true, LoadNeuralNetwork(file, MemoryViewSize));
+    MemoryPacmanImpl fresh(true, LoadNeuralNetwork(file, MemoryViewSize));
+
+    GameConfig config;
+    config.sight = 1;
+    const WorldState start(std::string(LAYOUT_DIRECTORY) + "/medium_5_ghosts.lay", config);
+    const auto play = [&start](MemoryPacmanImpl& pacman, const std::mt19937::result_type seed) {
+        auto world = start;
+        std::mt19937 generator(seed);
+        const auto ghosts = MakeGhosts("chase", world, generator);
+        StartPacman(pacman, world, {});
+        std::vector<Action> moves;
+        for (int tick = 0; tick < 60 && !world.gameState.Over(); tick++) {
+            auto actions = GhostActions(ghosts, world);
+            actions[0] = PacmanAction(pacman, world);
+            moves.push_back(actions[0]);
+            Advance(world, actions);
+        }
+        return moves;
+    };
+
+    play(experienced, 1);
+    EXPECT_EQ(play(experienced, 2), play(fresh, 2));
 }
 
 int main(int argc, char** argv)

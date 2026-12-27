@@ -78,8 +78,8 @@ public:
     // Which actions are not blocked by a wall. Pac-man can always stop.
     std::array<bool, ActionCount> ActionMask() const { return PossibleActions(m_world); }
 
-    // What the neural network sees
-    std::vector<float> View() const;
+    // What the neural network sees, or what it would see if its sight was not limited
+    std::vector<float> View(const bool seeAll) const;
 
     // In the format of a layout file. Ghosts that are scared are shown as S.
     std::string Text() const;

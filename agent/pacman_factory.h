@@ -34,9 +34,10 @@ void RegisterPacman(const std::string& name, const PacmanMaker& maker);
 void RegisterPacman(const std::string& name, const PacmanMakerWithSettings& maker);
 
 // Adds the Pac-men that have learned something, and need files with what they have learned:
-// q_learning with the setting "weights", and neural_network with the setting "network". These are
-// the files if they are not set.
-void RegisterTrainedPacmen(const std::string& weightsFile, const std::string& networkFile);
+// q_learning with the setting "weights", and neural_network and memory with the setting "network".
+// These are the files if they are not set.
+void RegisterTrainedPacmen(const std::string& weightsFile, const std::string& networkFile,
+                           const std::string& memoryNetworkFile);
 
 // The names of all Pac-men that can be made, including the built-in ones.
 std::vector<std::string> PacmanNames();

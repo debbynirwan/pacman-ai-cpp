@@ -78,7 +78,8 @@ try {
     if (!pacmen.empty())
         settings.pacmen = pacmen;
 
-    RegisterTrainedPacmen("configs/q_learning_weights.txt", "configs/neural_network.bin");
+    RegisterTrainedPacmen("configs/q_learning_weights.txt", "configs/neural_network.bin",
+                          "configs/memory_network.bin");
 
     const std::string weightsFile = arguments.back();
     std::vector<WorldState> starts;

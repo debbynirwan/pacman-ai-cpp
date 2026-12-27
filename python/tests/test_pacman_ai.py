@@ -20,7 +20,7 @@ import numpy as np
 import pacman_ai
 import pytest
 from gymnasium.utils.env_checker import check_env
-from pacman_ai import Action, Game, Pacman, PacmanEnv, evaluate
+from pacman_ai import Action, Game, Memory, Pacman, PacmanEnv, evaluate
 from pacman_ai.env import find_layout
 
 WALLS, FOOD, CAPSULES, PACMAN, GHOSTS, SCARED_GHOSTS = range(6)
@@ -155,6 +155,37 @@ def test_view_is_centered_on_pacman():
     walls = view[: 13 * 13].reshape(13, 13)
     blocked = [walls[5, 6], walls[7, 6], walls[6, 7], walls[6, 5]]
     assert [not wall for wall in blocked] == game.action_mask()[1:].tolist()
+
+
+def test_memory_shows_hidden_ghosts(layout):
+    path = layout("%%%%%%%%\n%P  G .%\n%%%%%%%%\n")
+    game = Game(path, sight=1)
+    memory = Memory()
+    view = memory.view(game)
+    without = game.view()
+    assert np.array_equal(view[: len(without)], without)
+
+    # Pac-man is in the center, and the ghost starts three steps to the right.
+    places = view[len(without) :][: 13 * 13].reshape(13, 13)
+    assert np.argwhere(places).tolist() == [[6, 9]]
+    game.step(Action.STOP)
+    places = memory.view(game)[len(without) :][: 13 * 13].reshape(13, 13)
+    assert np.argwhere(places).tolist() == [[6, 8], [6, 10]]
+
+    # It forgets everything in a new game.
+    game.reset(2)
+    assert np.array_equal(memory.view(game), view)
+
+
+def test_views_can_show_everything(layout):
+    path = layout("%%%%%%%%\n%P  G .%\n%%%%%%%%\n")
+    limited = Game(path, sight=1)
+    expected = Game(path).view()
+
+    assert limited.sight == 1
+    assert Game(path).sight is None
+    assert not np.array_equal(limited.view(), expected)
+    assert np.array_equal(limited.view(see_all=True), expected)
 
 
 def test_simulation_rates_actions():

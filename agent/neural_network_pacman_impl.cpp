@@ -115,7 +115,7 @@ std::vector<float> NeuralNetwork::Evaluate(const std::vector<float>& input) cons
     return values;
 }
 
-NeuralNetwork LoadNeuralNetwork(const std::string& fileName)
+NeuralNetwork LoadNeuralNetwork(const std::string& fileName, const std::size_t inputs)
 {
     std::ifstream file(fileName, std::ios::binary);
     if (!file)
@@ -123,13 +123,28 @@ NeuralNetwork LoadNeuralNetwork(const std::string& fileName)
 
     try {
         NeuralNetwork network(file);
-        if (network.InputSize() != ViewSize || network.OutputSize() != ActionCount)
+        if (network.InputSize() != inputs || network.OutputSize() != ActionCount)
             throw std::invalid_argument("the neural network was made for something else");
 
         return network;
     } catch (const std::invalid_argument& e) {
         throw std::invalid_argument(fileName + ": " + e.what());
     }
+}
+
+Action BestAction(const NeuralNetwork& network, const std::vector<float>& view,
+                  const WorldState& worldState)
+{
+    const auto ratings = network.Evaluate(view);
+    const auto possible = PossibleActions(worldState);
+
+    std::size_t best = 0;   // Pac-man can always stop.
+    for (std::size_t i = 1; i < ActionCount; i++) {
+        if (possible.at(i) && ratings.at(i) > ratings.at(best))
+            best = i;
+    }
+
+    return AllActions().at(best);
 }
 
 NeuralNetworkPacmanImpl::NeuralNetworkPacmanImpl(const bool controlled, NeuralNetwork network)
@@ -141,14 +156,25 @@ NeuralNetworkPacmanImpl::NeuralNetworkPacmanImpl(const bool controlled, NeuralNe
 std::variant<Direction, Stop> NeuralNetworkPacmanImpl::GetAction(const WorldState& worldState,
                                                                  const std::size_t /*id*/)
 {
-    const auto ratings = m_network.Evaluate(DescribeView(worldState, m_maze));
-    const auto possible = PossibleActions(worldState);
+    return BestAction(m_network, DescribeView(worldState, m_maze), worldState);
+}
 
-    std::size_t best = 0;   // Pac-man can always stop.
-    for (std::size_t i = 1; i < ActionCount; i++) {
-        if (possible.at(i) && ratings.at(i) > ratings.at(best))
-            best = i;
-    }
+MemoryPacmanImpl::MemoryPacmanImpl(const bool controlled, NeuralNetwork network)
+    : AgentImpl(controlled)
+    , m_network(std::move(network))
+{
+}
 
-    return AllActions().at(best);
+void MemoryPacmanImpl::StartGame(const WorldState& start, const std::size_t /*id*/,
+                                 const TimeLimit& /*timeLimit*/)
+{
+    m_memory.Start(start);
+}
+
+std::variant<Direction, Stop> MemoryPacmanImpl::GetAction(const WorldState& worldState,
+                                                          const std::size_t /*id*/)
+{
+    m_memory.Update(worldState);
+
+    return BestAction(m_network, DescribeMemory(worldState, m_memory, m_maze), worldState);
 }

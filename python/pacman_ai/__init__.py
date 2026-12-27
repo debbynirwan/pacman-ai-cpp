@@ -19,12 +19,13 @@ from pathlib import Path
 import gymnasium
 
 from . import _core
-from ._core import Game, Pacman, ghost_names, pacman_names
+from ._core import Game, Memory, Pacman, ghost_names, pacman_names
 
 __all__ = [
     "Action",
     "Evaluation",
     "Game",
+    "Memory",
     "Pacman",
     "PacmanEnv",
     "PacmanVectorEnv",
@@ -36,7 +37,9 @@ __all__ = [
 
 _DIRECTORY = Path(__file__).parent
 _core._register_trained_pacmen(
-    str(_DIRECTORY / "q_learning_weights.txt"), str(_DIRECTORY / "neural_network.bin")
+    str(_DIRECTORY / "q_learning_weights.txt"),
+    str(_DIRECTORY / "neural_network.bin"),
+    str(_DIRECTORY / "memory_network.bin"),
 )
 _core._register_learned_ghosts(str(_DIRECTORY / "ghost_weights.txt"))
 

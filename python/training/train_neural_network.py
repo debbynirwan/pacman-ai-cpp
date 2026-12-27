@@ -43,6 +43,10 @@ from torch import nn
 PICTURES, WIDTH, ACTIONS, FEATURES, GAME_NUMBERS = 7, 13, 5, 14, 4
 VIEW = PICTURES * WIDTH * WIDTH + ACTIONS * FEATURES + GAME_NUMBERS
 
+# What a network with a memory sees after that, see agent/ghost_memory.h
+MEMORY_PICTURES, MEMORY_NUMBERS = 4, 3
+MEMORY_VIEW = VIEW + MEMORY_PICTURES * WIDTH * WIDTH + MEMORY_NUMBERS
+
 LAYERS = (512, 256)
 FIRST_LINE = b"pacman-ai-cpp neural network 1\n"
 
@@ -67,8 +71,8 @@ SOFTNESS = 0.1
 BATCH = 2048
 
 
-def make_network(layers=LAYERS):
-    sizes = (VIEW, *layers)
+def make_network(layers=LAYERS, inputs=VIEW):
+    sizes = (inputs, *layers)
     modules = []
     for inputs, outputs in zip(sizes, sizes[1:]):
         modules += [nn.Linear(inputs, outputs), nn.ReLU()]
@@ -114,7 +118,7 @@ def read(file_name):
         if file.readline() != FIRST_LINE:
             raise ValueError(f"{file_name} is not a neural network")
         sizes = [int(size) for size in file.readline().split()]
-        network = make_network(sizes[1:-1])
+        network = make_network(sizes[1:-1], sizes[0])
         with torch.no_grad():
             for layer in network:
                 if isinstance(layer, nn.Linear):
@@ -127,13 +131,19 @@ def read(file_name):
     return network
 
 
-def symmetries():
+def symmetries(inputs=VIEW):
     """What a view and its ratings look like in a mirror or rotated: eight orders of their numbers"""
-    numbers = torch.arange(VIEW)
-    pictures, features, game = numbers.split(
-        [PICTURES * WIDTH * WIDTH, ACTIONS * FEATURES, GAME_NUMBERS]
+    numbers = torch.arange(MEMORY_VIEW)
+    pictures, features, game, memory, memory_numbers = numbers.split(
+        [
+            PICTURES * WIDTH * WIDTH,
+            ACTIONS * FEATURES,
+            GAME_NUMBERS,
+            MEMORY_PICTURES * WIDTH * WIDTH,
+            MEMORY_NUMBERS,
+        ]
     )
-    pictures = pictures.view(PICTURES, WIDTH, WIDTH)
+    pictures = torch.cat([pictures, memory]).view(-1, WIDTH, WIDTH)
     features = features.view(ACTIONS, FEATURES)
 
     orders = []
@@ -151,8 +161,16 @@ def symmetries():
                 if transposed:
                     turned = turned.transpose(1, 2)
                     actions = [actions[i] for i in (0, 4, 3, 2, 1)]
-                order = torch.cat([turned.reshape(-1), features[actions].reshape(-1), game])
-                orders.append((order, torch.tensor(actions)))
+                order = torch.cat(
+                    [
+                        turned[:PICTURES].reshape(-1),
+                        features[actions].reshape(-1),
+                        game,
+                        turned[PICTURES:].reshape(-1),
+                        memory_numbers,
+                    ]
+                )
+                orders.append((order[:inputs], torch.tensor(actions)))
 
     return orders
 
@@ -244,12 +262,35 @@ def loss_of(values, ratings):
     return -(wanted * preferences).sum(dim=1).mean()
 
 
-def train(network, arguments, maps, mazes):
-    device = "cpu"
+def fastest_device():
     if torch.cuda.is_available():
-        device = "cuda"
-    elif torch.backends.mps.is_available():
-        device = "mps"
+        return "cuda"
+
+    return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
+def write_maps(directory, generator):
+    """Writes the files of all maps to train on. Returns the names of the real ones and the mazes."""
+
+    def save(contents, name):
+        paths = [str(Path(directory) / f"{name}_{i}.lay") for i in range(len(contents))]
+        for path, content in zip(paths, contents):
+            Path(path).write_text(content)
+        return paths
+
+    maps = []
+    for name in training_layouts():
+        maps += save(mirrored_and_rotated(Path(find_layout(name)).read_text()), name)
+
+    return maps, save([random_maze(generator) for _ in range(1500)], "maze")
+
+
+def training_layouts():
+    return [name for name in layouts() if "test" not in name]
+
+
+def train(network, arguments, maps, mazes):
+    device = fastest_device()
     network.to(device)
     optimizer = torch.optim.AdamW(network.parameters(), lr=arguments.rate, weight_decay=0.01)
     orders = [(order.to(device), actions.to(device)) for order, actions in symmetries()]
@@ -305,8 +346,9 @@ def train(network, arguments, maps, mazes):
             )
             results = []
 
-    for player in players:
+    for player, own in zip(players, networks):
         player.terminate()
+        own.cancel_join_thread()  # Nobody reads the last networks anymore.
 
 
 def main():
@@ -327,25 +369,13 @@ def main():
     torch.manual_seed(arguments.seed)
     np.random.seed(arguments.seed)
     generator = random.Random(arguments.seed)
-    names = [name for name in layouts() if "test" not in name]
     network = read(arguments.start) if arguments.start else make_network()
 
     with tempfile.TemporaryDirectory() as directory:
-
-        def save(contents, name):
-            paths = [str(Path(directory) / f"{name}_{i}.lay") for i in range(len(contents))]
-            for path, content in zip(paths, contents):
-                Path(path).write_text(content)
-            return paths
-
-        maps = []
-        for name in names:
-            maps += save(mirrored_and_rotated(Path(find_layout(name)).read_text()), name)
-        mazes = save([random_maze(generator) for _ in range(1500)], "maze")
-        train(network, arguments, maps, mazes)
+        train(network, arguments, *write_maps(directory, generator))
 
     write(network, arguments.network)
-    for name in names:
+    for name in training_layouts():
         for ghosts in GHOSTS:
             pacman = f"neural_network:network={arguments.network}"
             won = evaluate(pacman, name, ghosts=ghosts, games=arguments.games)

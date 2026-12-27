@@ -157,7 +157,8 @@ try {
     pacmen.erase(pacmen.begin());
 
     // Call RegisterPacman() and RegisterGhosts() here to add your own Pac-man and ghosts.
-    RegisterTrainedPacmen(weightsFile, "configs/neural_network.bin");
+    RegisterTrainedPacmen(weightsFile, "configs/neural_network.bin",
+                          "configs/memory_network.bin");
     RegisterLearnedGhosts("configs/ghost_weights.txt");
 
     if (ghostNames.empty())
