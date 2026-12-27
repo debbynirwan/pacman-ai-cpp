@@ -30,8 +30,9 @@
 // Makes the ghost with this id. All its random choices should come from the generator, so that the
 // same seed gives the same game. The generator lives longer than the ghost.
 //
-// The simulation Pac-man also asks ghosts what they would do in games that it only imagines. If
-// your ghosts remember something, these games get mixed up.
+// The simulation Pac-man also asks ghosts what they would do in games that it only imagines, and
+// games in Python share their ghosts with their copies. If your ghosts remember something, these
+// games get mixed up.
 using GhostMaker
     = std::function<std::unique_ptr<AgentImpl>(const std::size_t id, std::mt19937& generator)>;
 

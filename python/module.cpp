@@ -15,9 +15,9 @@
  */
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
 #include <limits>
 #include <memory>
@@ -33,10 +33,10 @@
 #include <pybind11/stl.h>
 
 #include "benchmark.h"
-#include "game_rules.h"
+#include "game.h"
+#include "game_batch.h"
 #include "ghost_factory.h"
 #include "pacman_factory.h"
-#include "pacman_view.h"
 #include "simulation_pacman_impl.h"
 #include "visible_world.h"
 
@@ -44,153 +44,76 @@ namespace py = pybind11;
 
 namespace {
 
-// What an observation consists of. Each of them is a picture of the whole map.
-enum Plane : std::size_t { WALLS, FOOD, CAPSULES, PACMAN, GHOSTS, SCARED_GHOSTS, PLANE_COUNT };
-
 using Position = std::pair<int, int>;
 
-class Game {
-public:
-    Game(const std::string& layoutFile, std::string ghosts, const GameConfig& config,
-         const std::mt19937::result_type seed)
-        : m_start(layoutFile, config)
-        , m_world(m_start)
-        , m_ghostsName(std::move(ghosts))
-    {
-        Reset(seed);
+Position ToPosition(const Point& point) { return { point.x, point.y }; }
+
+std::vector<Position> GhostPositions(const Game& game)
+{
+    std::vector<Position> positions;
+    for (const auto& [id, ghost] : game.World().ghosts)
+        positions.push_back(ToPosition(ghost.point));
+
+    return positions;
+}
+
+py::array_t<float> Observation(const Game& game)
+{
+    const auto& layout = game.World().layout;
+    py::array_t<float> observation(
+        { static_cast<std::size_t>(PLANE_COUNT), layout.Height(), layout.Width() });
+    game.WriteObservation(observation.mutable_data());
+
+    return observation;
+}
+
+template <typename Values> auto ToArray(const Values& values)
+{
+    return py::array_t<typename Values::value_type>(static_cast<py::ssize_t>(values.size()),
+                                                    values.data());
+}
+
+// Does not accept values that could change if they are converted, such as 1.5 for an integer.
+template <typename Value> using Array = py::array_t<Value, py::array::c_style>;
+
+// Negative numbers become very large ones.
+template <typename To, typename Value> std::vector<To> ToVector(const Array<Value>& values)
+{
+    return std::vector<To>(values.data(), values.data() + values.size());
+}
+
+py::array_t<float> Observations(const GameBatch& batch)
+{
+    const auto& layout = batch.Games().front().World().layout;
+    py::array_t<float> observations({ batch.Games().size(), static_cast<std::size_t>(PLANE_COUNT),
+                                      layout.Height(), layout.Width() });
+    batch.WriteObservations(observations.mutable_data());
+
+    return observations;
+}
+
+py::array_t<bool> ActionMasks(const GameBatch& batch)
+{
+    py::array_t<bool> masks({ batch.Games().size(), ActionCount });
+    auto* values = masks.mutable_data();
+    for (const auto& game : batch.Games()) {
+        const auto mask = game.ActionMask();
+        values = std::copy(mask.begin(), mask.end(), values);
     }
 
-    // Ghosts refer to the generator of this object.
-    Game(const Game&) = delete;
-    Game(Game&&) = delete;
-    Game& operator=(const Game&) = delete;
-    Game& operator=(Game&&) = delete;
-    ~Game() = default;
+    return masks;
+}
 
-    // The same seed gives the same game as in the benchmark.
-    void Reset(const std::mt19937::result_type seed)
-    {
-        static std::atomic<std::size_t> games { 0 };
+// One number for each game
+template <typename Value, typename Get> auto FromAll(const Get& get)
+{
+    return [get](const GameBatch& batch) {
+        py::array_t<Value> values(static_cast<py::ssize_t>(batch.Games().size()));
+        std::transform(batch.Games().begin(), batch.Games().end(), values.mutable_data(), get);
 
-        m_id = ++games;
-        m_ticks = 0;
-        m_world = m_start;
-        m_generator.seed(seed);
-        m_ghosts = MakeGhosts(m_ghostsName, m_world, m_generator);
-        StartGame(m_ghosts, m_world, {});
-    }
-
-    void Step(const std::size_t action)
-    {
-        if (action >= ActionCount)
-            throw std::invalid_argument("an action must be from 0 to 4");
-        if (m_world.gameState.Over())
-            throw std::logic_error("the game is over, call reset() to play again");
-
-        auto actions = GhostActions(m_ghosts, m_world);
-        actions[0] = AllActions().at(action);
-        Advance(m_world, actions);
-        m_ticks++;
-    }
-
-    // Without ghosts that Pac-man does not see
-    py::array_t<float> Observation() const
-    {
-        const auto world = VisibleWorld(m_world);
-        const auto width = world.layout.Width();
-        const auto height = world.layout.Height();
-        py::array_t<float> observation({ static_cast<std::size_t>(PLANE_COUNT), height, width });
-        auto values = observation.mutable_unchecked<3>();
-
-        for (std::size_t y = 0; y < height; y++) {
-            for (std::size_t x = 0; x < width; x++) {
-                values(WALLS, y, x) = world.layout.Walls().Get(x, y) ? 1.0F : 0.0F;
-                values(FOOD, y, x) = world.food.Get(x, y) ? 1.0F : 0.0F;
-                for (const auto plane : { CAPSULES, PACMAN, GHOSTS, SCARED_GHOSTS })
-                    values(plane, y, x) = 0.0F;
-            }
-        }
-
-        for (const auto& capsule : world.capsules)
-            values(CAPSULES, capsule.y, capsule.x) = 1.0F;
-        values(PACMAN, world.pacman.point.y, world.pacman.point.x) = 1.0F;
-
-        const auto scared = static_cast<float>(world.scaredTimer)
-            / static_cast<float>(std::max<std::size_t>(world.config.scaredTick, 1));
-        for (const auto& [id, ghost] : world.ghosts) {
-            if (ghost.status == AgentStatus::SCARED)
-                values(SCARED_GHOSTS, ghost.point.y, ghost.point.x) = scared;
-            else
-                values(GHOSTS, ghost.point.y, ghost.point.x) = 1.0F;
-        }
-
-        return observation;
-    }
-
-    // Which actions are not blocked by a wall. Pac-man can always stop.
-    py::array_t<bool> ActionMask() const
-    {
-        const auto possible = PossibleActions(m_world);
-
-        return py::array_t<bool>(static_cast<py::ssize_t>(possible.size()), possible.data());
-    }
-
-    // What the neural network sees
-    py::array_t<float> View()
-    {
-        const auto view = DescribeView(VisibleWorld(m_world), m_maze);
-
-        return py::array_t<float>(static_cast<py::ssize_t>(view.size()), view.data());
-    }
-
-    // In the format of a layout file. Ghosts that are scared are shown as S.
-    std::string Text() const
-    {
-        const auto width = m_world.layout.Width();
-        std::string text;
-        for (std::size_t y = 0; y < m_world.layout.Height(); y++) {
-            for (std::size_t x = 0; x < width; x++) {
-                const bool wall = m_world.layout.Walls().Get(x, y);
-                text += wall ? '%' : m_world.food.Get(x, y) ? '.' : ' ';
-            }
-            text += '\n';
-        }
-
-        const auto draw = [&](const Point& point, const char character) {
-            text.at(point.y * (width + 1) + point.x) = character;
-        };
-        for (const auto& capsule : m_world.capsules)
-            draw(capsule, 'o');
-        draw(m_world.pacman.point, 'P');
-        for (const auto& [id, ghost] : m_world.ghosts)
-            draw(ghost.point, ghost.status == AgentStatus::SCARED ? 'S' : 'G');
-
-        return text;
-    }
-
-    std::vector<Position> GhostPositions() const
-    {
-        std::vector<Position> positions;
-        for (const auto& [id, ghost] : m_world.ghosts)
-            positions.emplace_back(ghost.point.x, ghost.point.y);
-
-        return positions;
-    }
-
-    std::size_t Id() const { return m_id; }
-    std::size_t Ticks() const { return m_ticks; }
-    const WorldState& World() const { return m_world; }
-
-private:
-    WorldState m_start;
-    WorldState m_world;
-    std::string m_ghostsName;
-    std::mt19937 m_generator;   // Used by the ghosts
-    Ghosts m_ghosts;
-    Maze m_maze;
-    std::size_t m_id { 0 };   // Every game has a different one.
-    std::size_t m_ticks { 0 };
-};
+        return values;
+    };
+}
 
 // One of the Pac-men that are written in C++
 class BuiltInPacman {
@@ -237,7 +160,7 @@ public:
             advantages.at(std::distance(AllActions().begin(), position)) = advantage;
         }
 
-        return py::array_t<double>(static_cast<py::ssize_t>(advantages.size()), advantages.data());
+        return ToArray(advantages);
     }
 
 private:
@@ -245,8 +168,6 @@ private:
     TimeLimit m_timeLimit;
     std::size_t m_game { 0 };   // The game it is playing
 };
-
-Position ToPosition(const Point& point) { return { point.x, point.y }; }
 
 }
 
@@ -259,9 +180,10 @@ PYBIND11_MODULE(_core, m)
                          const std::mt19937::result_type seed, const std::size_t scaredTicks,
                          const int foodScore, const int ghostScore, const int movementCost,
                          const std::optional<std::size_t>& sight) {
-                 return std::make_unique<Game>(
-                     layout, ghosts,
-                     GameConfig { scaredTicks, foodScore, ghostScore, movementCost, sight }, seed);
+                 const auto start = std::make_shared<const WorldState>(
+                     layout,
+                     GameConfig { scaredTicks, foodScore, ghostScore, movementCost, sight });
+                 return Game(start, std::make_shared<SharedGhosts>(ghosts, *start), seed);
              }),
              py::arg("layout"), py::arg("ghosts") = "random", py::kw_only(), py::arg("seed") = 0,
              py::arg("scared_ticks") = GameConfig().scaredTick,
@@ -271,9 +193,15 @@ PYBIND11_MODULE(_core, m)
         .def("reset", &Game::Reset, py::arg("seed"),
              "Start again. The same seed gives the same ghosts.")
         .def("step", &Game::Step, py::arg("action"), "Move Pac-man and all ghosts.")
-        .def("observation", &Game::Observation)
-        .def("action_mask", &Game::ActionMask)
-        .def("view", &Game::View,
+        .def("copy", &Game::Copy, py::arg("seed") = py::none(),
+             "Another game in the same state, to try moves without changing this one.\n\n"
+             "Its ghosts make the same random choices as those of this game would. Use a seed so\n"
+             "that they make others, because an agent that looks ahead must not know them.")
+        .def("__copy__", [](const Game& g) { return g.Copy(std::nullopt); })
+        .def("__deepcopy__", [](const Game& g, const py::dict&) { return g.Copy(std::nullopt); })
+        .def("observation", &Observation)
+        .def("action_mask", [](const Game& g) { return ToArray(g.ActionMask()); })
+        .def("view", [](const Game& g) { return ToArray(g.View()); },
              "What the neural_network Pac-man sees, see agent/pacman_view.h")
         .def("__str__", &Game::Text)
         .def_property_readonly("width", [](const Game& g) { return g.World().layout.Width(); })
@@ -289,9 +217,36 @@ PYBIND11_MODULE(_core, m)
         .def_property_readonly(
             "pacman", [](const Game& g) { return ToPosition(g.World().pacman.point); },
             "Position (x, y) of Pac-man")
-        .def_property_readonly("ghosts", &Game::GhostPositions,
+        .def_property_readonly("ghosts", &GhostPositions,
                                "Positions (x, y) of all ghosts, also of those that Pac-man does "
                                "not see");
+
+    // Only used by PacmanVectorEnv.
+    py::class_<GameBatch>(m, "_GameBatch")
+        .def(py::init([](const std::string& layout, const std::string& ghosts,
+                         const std::size_t size, const std::size_t jobs,
+                         const std::optional<std::size_t>& sight) {
+                 GameConfig config;
+                 config.sight = sight;
+                 return GameBatch(layout, ghosts, config, size, jobs);
+             }),
+             py::arg("layout"), py::arg("ghosts"), py::kw_only(), py::arg("size"),
+             py::arg("jobs"), py::arg("sight"))
+        .def("reset",
+             [](GameBatch& batch, const Array<std::int64_t>& which, const Array<Seed>& seeds) {
+                 batch.Reset(ToVector<std::size_t>(which), ToVector<Seed>(seeds));
+             })
+        .def("step",
+             [](GameBatch& batch, const Array<std::int64_t>& actions, const Array<bool>& play) {
+                 batch.Step(ToVector<std::size_t>(actions), ToVector<bool>(play));
+             })
+        .def("observations", &Observations)
+        .def("action_masks", &ActionMasks)
+        .def("scores",
+             FromAll<std::int64_t>([](const Game& g) { return g.World().gameState.score; }))
+        .def("won", FromAll<bool>([](const Game& g) { return g.World().gameState.Won(); }))
+        .def("lost", FromAll<bool>([](const Game& g) { return g.World().gameState.Lost(); }))
+        .def("ticks", FromAll<std::int64_t>([](const Game& g) { return g.Ticks(); }));
 
     py::class_<BuiltInPacman>(m, "Pacman")
         .def(py::init<const std::string&, const std::optional<double>&>(), py::arg("name"),

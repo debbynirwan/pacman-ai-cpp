@@ -2,7 +2,7 @@
 find_package(Python 3.10 COMPONENTS Interpreter Development.Module REQUIRED)
 find_package(pybind11 CONFIG REQUIRED)
 
-pybind11_add_module(_core module.cpp)
+pybind11_add_module(_core game.cpp game_batch.cpp module.cpp)
 
 target_link_libraries(_core PRIVATE training)
 
