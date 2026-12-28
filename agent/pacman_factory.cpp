@@ -20,6 +20,7 @@
 #include "nearest_food_pacman_impl.h"
 #include "neural_network_pacman_impl.h"
 #include "pacman_factory.h"
+#include "planning_graph_pacman_impl.h"
 #include "q_learning_pacman_impl.h"
 #include "random_pacman_impl.h"
 #include "simulation_pacman_impl.h"
@@ -42,6 +43,17 @@ std::unique_ptr<AgentImpl> MakeSimulation(AgentSettings& settings)
     return std::make_unique<SimulationPacmanImpl>(true, values);
 }
 
+std::unique_ptr<AgentImpl> MakePlanningGraph(AgentSettings& settings)
+{
+    PlanningGraphPacmanSettings values;
+    settings.Read("horizon", values.horizon);
+    settings.Read("risk_discount", values.riskDiscount);
+    settings.Read("patience", values.patience);
+    settings.Read("hunger", values.hunger);
+
+    return std::make_unique<PlanningGraphPacmanImpl>(true, values);
+}
+
 std::unique_ptr<AgentImpl> MakeTfd(AgentSettings& settings)
 {
     TfdPacmanSettings values;
@@ -61,10 +73,11 @@ template <typename Pacman> std::unique_ptr<AgentImpl> MakeSimple(AgentSettings& 
 std::map<std::string, PacmanMakerWithSettings>& Makers()
 {
     static std::map<std::string, PacmanMakerWithSettings> makers {
-        {"nearest_food", MakeSimple<NearestFoodPacmanImpl>},
-        {"random",       MakeSimple<RandomPacmanImpl>     },
-        {"simulation",   MakeSimulation                   },
-        {"tfd",          MakeTfd                          },
+        {"nearest_food",   MakeSimple<NearestFoodPacmanImpl>},
+        {"planning_graph", MakePlanningGraph                },
+        {"random",         MakeSimple<RandomPacmanImpl>     },
+        {"simulation",     MakeSimulation                   },
+        {"tfd",            MakeTfd                          },
     };
 
     return makers;

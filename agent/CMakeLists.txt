@@ -17,6 +17,7 @@ target_sources(agent
             neural_network_pacman_impl.cpp
             pacman_factory.cpp
             pacman_view.cpp
+            planning_graph_pacman_impl.cpp
             q_learning_pacman_impl.cpp
             random_ghost_impl.cpp
             random_pacman_impl.cpp

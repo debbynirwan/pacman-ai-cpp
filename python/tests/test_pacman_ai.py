@@ -305,7 +305,7 @@ def test_built_in_pacmen_notice_new_games():
 
 
 @pytest.mark.skipif("PACMAN_COMPARE" not in os.environ, reason="needs the command line tool")
-@pytest.mark.parametrize("name", ["nearest_food", "tfd"])
+@pytest.mark.parametrize("name", ["nearest_food", "planning_graph", "tfd"])
 def test_evaluation_is_the_same_as_in_the_command_line_tool(name):
     layout = pacman_ai.env.find_layout("medium_5_ghosts")
     command = [os.environ["PACMAN_COMPARE"], "-n", "100", "-g", "mixed", layout, name]

@@ -124,7 +124,7 @@ TEST(VisibleWorldTest, EveryPacmanCanPlay)
                                  2);
 
     for (const auto& name :
-         { "random", "nearest_food", "tfd", "simulation:simulations=60,horizon=15",
+         { "random", "nearest_food", "tfd", "planning_graph", "simulation:simulations=60,horizon=15",
            "simulation:simulations=60,horizon=15,guesses=1",
            "simulation:simulations=60,horizon=15,guesses=0" }) {
         const auto pacman = MakePacman(name);
