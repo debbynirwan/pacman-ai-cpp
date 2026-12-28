@@ -57,10 +57,11 @@ Without Qt and spdlog, you can still build the command line tools to [train](#tr
 To also run clang-tidy and treat its warnings as errors, execute ```cmake -DENABLE_CLANG_TIDY=ON ..``` instead.
 
 # Examples
-This framework comes with seven Pac-men:
+This framework comes with eight Pac-men:
 * `random`, see [random_pacman_impl.cpp](agent/random_pacman_impl.cpp). It simply checks the state of the world, get possible actions (not blocked by walls) and randomly chooses one.
 * `nearest_food`, see [nearest_food_pacman_impl.cpp](agent/nearest_food_pacman_impl.cpp). It searches for the nearest food and keeps away from ghosts.
 * `tfd`, see [tfd_pacman_impl.cpp](agent/tfd_pacman_impl.cpp). It plans its next moves with the hierarchical planner [tfd_cpp](https://github.com/debbynirwan/tfd_cpp).
+* `planning_graph`, see [planning_graph_pacman_impl.cpp](agent/planning_graph_pacman_impl.cpp). It looks for a safe way to the food in a planning graph, like the planner Graphplan.
 * `q_learning`, see [q_learning_pacman_impl.cpp](agent/q_learning_pacman_impl.cpp). It has learned what to do by playing many games, which is called reinforcement learning.
 * `simulation`, see [simulation_pacman_impl.cpp](agent/simulation_pacman_impl.cpp). It simulates what could happen after each move, and makes the one that works out best.
 * `neural_network`, see [neural_network_pacman_impl.cpp](agent/neural_network_pacman_impl.cpp). It has learned from `simulation` which moves are good, but does not need to simulate anything while it plays.
@@ -88,32 +89,32 @@ Here it sees ghosts that are at most 3 steps away. It cannot look through walls,
 
 This is how many games they won on average on all six maps against `mixed` ghosts, with 200 games on each map. The results can be wrong by 3%, or 4% if they are only about the test maps:
 
-| Sight | `memory` | `simulation` | `neural_network` | `tfd` | `q_learning` | `nearest_food` |
-|---|---|---|---|---|---|---|
-| all ghosts | 59.0% | 74.7% | 50.4% | 41.3% | 33.7% | 27.2% |
-| 5 steps | 56.9% | 67.6% | 49.6% | 41.5% | 31.6% | 27.4% |
-| 3 steps | 55.7% | 62.0% | 42.2% | 38.8% | 32.2% | 26.5% |
-| 1 step | 42.9% | 37.3% | 26.3% | 16.5% | 17.8% | 11.4% |
-| 1 step, only the three test maps | 20.5% | 26.8% | 4.7% | 2.8% | 5.2% | 3.0% |
+| Sight | `memory` | `simulation` | `planning_graph` | `neural_network` | `tfd` | `q_learning` | `nearest_food` |
+|---|---|---|---|---|---|---|---|
+| all ghosts | 59.0% | 74.7% | 60.6% | 50.4% | 41.3% | 33.7% | 27.2% |
+| 5 steps | 56.9% | 67.6% | 52.5% | 49.6% | 41.5% | 31.6% | 27.4% |
+| 3 steps | 55.7% | 62.0% | 45.9% | 42.2% | 38.8% | 32.2% | 26.5% |
+| 1 step | 42.9% | 37.3% | 31.6% | 26.3% | 16.5% | 17.8% | 11.4% |
+| 1 step, only the three test maps | 20.5% | 26.8% | 20.8% | 4.7% | 2.8% | 5.2% | 3.0% |
 
-Only `simulation` and `memory` remember ghosts that they no longer see, so they lose the least when Pac-man sees almost nothing. `memory` is the best one if it sees a single step, and needs about 0.1 ms for a move instead of several. But it owes this to the maps it was trained on: there it wins 65% of these games and `simulation` 48%. On the test maps, `simulation` is better with every sight.
+Only `simulation`, `memory` and `planning_graph` remember ghosts that they no longer see, so they win the most when Pac-man sees almost nothing. `memory` is the best one if it sees a single step, and needs about 0.1 ms for a move instead of several. But it owes this to the maps it was trained on: there it wins 65% of these games and `simulation` 48%. On the test maps, `simulation` is better with every sight.
 
 ## Which Pac-man is the best?
 This is how many simulated games they won on average on all six maps, with 1,000 games for each map and kind of ghosts (200 for `simulation`, because it thinks longer):
 
-| Ghosts | `simulation` | `memory` | `neural_network` | `tfd` | `q_learning` | `nearest_food` |
-|---|---|---|---|---|---|---|
-| `random` | 97.7% | 96.5% | 95.9% | 93.2% | 93.3% | 84.1% |
-| `chase` | 78.8% | 62.2% | 51.2% | 41.1% | 36.4% | 28.5% |
-| `ambush` | 69.9% | 57.0% | 44.3% | 38.5% | 38.4% | 29.1% |
-| `mixed` | 73.0% | 60.1% | 52.6% | 40.7% | 34.4% | 27.9% |
-| `learned` | 40.2% | 28.6% | 15.2% | 23.2% | 22.0% | 8.7% |
-| all, on the three test maps | 65.9% | 42.2% | 40.5% | 43.5% | 39.2% | 30.9% |
-| Time for a move | 3 ms | 0.05 ms | 0.05 ms | 0.12 ms | 0.01 ms | 0.003 ms |
+| Ghosts | `simulation` | `memory` | `planning_graph` | `neural_network` | `tfd` | `q_learning` | `nearest_food` |
+|---|---|---|---|---|---|---|---|
+| `random` | 97.7% | 96.5% | 96.0% | 95.9% | 93.2% | 93.3% | 84.1% |
+| `chase` | 78.8% | 62.2% | 62.4% | 51.2% | 41.1% | 36.4% | 28.5% |
+| `ambush` | 69.9% | 57.0% | 54.7% | 44.3% | 38.5% | 38.4% | 29.1% |
+| `mixed` | 73.0% | 60.1% | 61.7% | 52.6% | 40.7% | 34.4% | 27.9% |
+| `learned` | 40.2% | 28.6% | 34.6% | 15.2% | 23.2% | 22.0% | 8.7% |
+| all, on the three test maps | 65.9% | 42.2% | 55.3% | 40.5% | 43.5% | 39.2% | 30.9% |
+| Time for a move | 3 ms | 0.05 ms | 0.2 ms | 0.05 ms | 0.12 ms | 0.01 ms | 0.003 ms |
 
-`simulation` is the only one that finds out how the ghosts move, except for `learned` ones, but it also thinks the longest. `neural_network` and `memory` were trained on random mazes and on the maps that are not for tests, against all ghosts but `learned`. `q_learning` was trained only on [medium_5_ghosts.lay](layout_files/medium_5_ghosts.lay) against random ghosts, and `tfd` expects that ghosts move randomly.
+`simulation` is the only one that finds out how the ghosts move, except for `learned` ones, but it also thinks the longest. `planning_graph` only counts how often each ghost comes towards it. This is enough to be the second best one, and it does not have to be trained either. Its settings were chosen on the maps that are not for tests. `neural_network` and `memory` were trained on random mazes and on the maps that are not for tests, against all ghosts but `learned`. `q_learning` was trained only on [medium_5_ghosts.lay](layout_files/medium_5_ghosts.lay) against random ghosts, and `tfd` expects that ghosts move randomly.
 
-On average, the `learned` ghosts are by far the hardest. They were trained on the three maps that are not for tests, against all of these Pac-men except `simulation` and `memory`. On two of the test maps, [rooms_4_ghosts.lay](layout_files/test/rooms_4_ghosts.lay) and [tight_3_ghosts.lay](layout_files/test/tight_3_ghosts.lay), only `memory` and `neural_network` have ever won against them, in about 2% of the games at most. But on the open one, [open_4_ghosts.lay](layout_files/test/open_4_ghosts.lay), `tfd` and `q_learning` win about 80% of the games, which is more than against `chase`. Can your Pac-man do better?
+On average, the `learned` ghosts are by far the hardest. They were trained on the three maps that are not for tests, against all of these Pac-men except `simulation`, `memory` and `planning_graph`. On two of the test maps, [rooms_4_ghosts.lay](layout_files/test/rooms_4_ghosts.lay) and [tight_3_ghosts.lay](layout_files/test/tight_3_ghosts.lay), almost nobody wins against them: `memory` and `neural_network` in about 2% of the games at most, `planning_graph` in 0.3% on the first one, and the others never. But on the open one, [open_4_ghosts.lay](layout_files/test/open_4_ghosts.lay), `planning_graph` wins 94% of the games, and `tfd` and `q_learning` about 80%, which is more than against `chase`. Can your Pac-man do better?
 
 To execute an example after building it, you can simply execute this in the build directory:
 
@@ -130,6 +131,7 @@ Pac-men and ghosts can have settings. Write them after the name, wherever you ca
 |---|---|
 | `simulation` | `simulations`, `horizon`, `futures`, `certainty`, `risk_per_food`, `samples`, `guesses`, `seed`, see [simulation_pacman_impl.h](agent/simulation_pacman_impl.h) |
 | `tfd` | `horizon`, `risk_discount`, `max_tried_moves`, `danger_distance`, see [tfd_pacman_impl.h](agent/tfd_pacman_impl.h) |
+| `planning_graph` | `horizon`, `risk_discount`, `patience`, `hunger`, see [planning_graph_pacman_impl.h](agent/planning_graph_pacman_impl.h) |
 | `q_learning` | `weights`, which is the file with what it has learned |
 | `neural_network`, `memory` | `network`, which is the file with the neural network |
 | `chase`, `ambush`, `mixed` | `skill`, `ambush_distance`, see [hunting_ghost_impl.h](agent/hunting_ghost_impl.h) |
@@ -144,6 +146,19 @@ The planner breaks a task down into smaller ones until only moves are left. It t
 | go to | stop at the target; move one step closer, then go to the target |
 
 A move fails if it makes it too likely that a ghost catches Pac-man, and then the planner goes back and tries something else. To estimate this, Pac-man assumes that ghosts move randomly. Because nobody knows what they really do, Pac-man only does the first move and then makes a new plan. You can change how far it plans ahead with [settings](#settings), and how much risk it accepts with `TfdPacmanSettings` in [tfd_pacman_impl.h](agent/tfd_pacman_impl.h).
+
+## How the `planning_graph` Pac-man works
+A planning graph has a layer for each move, with everything that could be true after it. [Graphplan](https://www.cs.cmu.edu/~avrim/graphplan.html) builds it from the start until the goal appears, and then goes back through the layers to find a plan. This Pac-man does the same before each move:
+
+1. It adds 16 layers. Each one has all points where Pac-man could be after this move, and all points where each ghost could be, with a probability. It leaves out points where a ghost would surely catch Pac-man.
+2. It goes back from the last layer, and finds out how likely Pac-man survives from each point. This way, it does not walk into a dead end if a ghost could block it.
+3. A plan is to get to food, and then to survive until the last layer. If there is no food in the graph, Pac-man tries to end near some. The best plan is the one that is most likely to work, but each move that it takes makes it a bit worse.
+
+A capsule changes what is possible, so there are two versions of each point: with and without having eaten one on the way.
+
+Unlike in Graphplan, nobody knows what the ghosts will do. Pac-man counts how often each ghost came towards it when it had the choice, and expects that it goes on like this. It uses the same [memory](#how-the-memory-pac-man-works) as the neural network for that, which also remembers ghosts that it no longer sees. After the first move, it makes a new plan.
+
+It does not have to be trained. If it does not eat for a long time, it slowly takes more risk. Otherwise, it would sometimes wait until the time is over.
 
 ## How the `q_learning` Pac-man works
 It uses approximate Q-learning. Pac-man describes each move with a few numbers, such as how near the next food is, how many ghosts are close and whether they can trap it. The value of a move is the sum of these numbers, each multiplied by a weight, and Pac-man makes the move with the highest value.
